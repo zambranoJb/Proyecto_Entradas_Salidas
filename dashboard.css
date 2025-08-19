@@ -1,0 +1,291 @@
+/* Dashboard UI - moderno, consistente con la paleta del proyecto y 100% responsivo */
+:root{
+  --brand-blue: #1B3C5E;
+  --brand-red: #DA3347;
+  --surface: #ffffff;
+  --surface-2: #f8fafc;
+  --text: #1f2937;
+  --muted: #6b7280;
+  --border: #e5e7eb;
+  --shadow-sm: 0 1px 3px rgba(0,0,0,.08);
+  --shadow-md: 0 6px 16px rgba(0,0,0,.10);
+  --shadow-lg: 0 10px 28px rgba(0,0,0,.14);
+
+  --stock-ok:#16a34a;       /* verde */
+  --stock-low:#f59e0b;      /* amarillo */
+  --stock-critical:#dc2626;/* rojo */
+  --content-width: 1200px; /* Ancho uniforme para Toolbar y KPIs */
+  --page-x: 16px; /* Padding lateral consistente en toda la página */
+}
+
+/* Encabezado con efecto glass y acento de marca */
+.dash-brand{display:flex; align-items:center; gap:12px}
+.brand-logo{height:44px; width:auto; filter: drop-shadow(0 4px 10px rgba(0,0,0,.15)); border-radius: 6px; background: rgba(255,255,255,.65)}
+.dash-brand h1 {
+  margin: 0;
+  font-size: 1.4rem;
+  background: linear-gradient(135deg, var(--brand-blue), var(--brand-red));
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.dash-nav{display:flex; gap:8px}
+#dash-menu-toggle{
+  width:42px; height:42px; border-radius:10px; margin-left: 8px;
+  background:#ffffffcc; border:1px solid #e5e7eb;
+  display:flex; align-items:center; justify-content:center;
+  cursor:pointer; backdrop-filter: blur(4px);
+  box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+}
+#dash-menu-toggle svg{width:22px; height:22px; color:#1B3C5E}
+.dash-user{color: var(--surface); font-weight:600; padding: 6px 10px; border-radius: 10px; background: linear-gradient(135deg, rgba(27,60,94,.9), rgba(218,51,71,.9)); box-shadow: var(--shadow-sm)}
+
+/* Contenido principal con máximo ancho y respiración */
+.dash-main{padding: 16px var(--page-x); display:flex; flex-direction:column; gap:16px; max-width: var(--content-width); margin: 0 auto; box-sizing: border-box}
+
+/* Toolbar superior (búsqueda y filtros) */
+.dash-toolbar{
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  box-shadow: var(--shadow-md);
+}
+.dash-toolbar .toolbar-row{display:flex; flex-wrap:wrap; gap:10px; align-items:center}
+.dash-toolbar .toolbar-row:first-child{padding: 12px}
+.dash-toolbar .toolbar-row:last-child{padding: 0 12px 12px}
+.dash-toolbar input[type="text"],
+.dash-toolbar select{
+  flex: 1 1 220px;
+  min-width: 160px;
+  min-height: 40px;
+  padding: 10px 14px;
+  border: 1px solid #cfd6df;
+  border-radius: 12px;
+  background: #fff;
+  color: var(--text);
+  font-weight: 500;
+  box-shadow: 0 1px 2px rgba(16,24,40,0.06), inset 0 1px 0 rgba(255,255,255,0.6);
+  transition: border-color .2s ease, box-shadow .2s ease, transform .12s ease;
+}
+.dash-toolbar select{
+  appearance:none; -webkit-appearance:none; -moz-appearance:none;
+  background-image: url("data:image/svg+xml,%3Csvg fill='none' stroke='%237c86a2' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' viewBox='0 0 24 24'%3E%3Cpath d='M19 9l-7 7-7-7'/%3E%3C/svg%3E");
+  background-repeat:no-repeat; background-position: right 12px center; background-size: 18px;
+  padding-right: 40px;
+}
+.dash-toolbar input[type="text"]:focus,
+.dash-toolbar select:focus{
+  outline: none; border-color: var(--brand-blue);
+  box-shadow: 0 0 0 3px rgba(27,60,94,.18), 0 4px 12px rgba(0,0,0,0.08);
+  transform: translateY(-1px);
+}
+.dash-toolbar .muted{color: var(--muted)}
+.hidden{display:none!important}
+
+/* KPIs: tarjetas con acento de marca y grid fluido */
+.dash-kpis{
+  display:grid; gap:12px; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+}
+.kpi{
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px; padding: 14px 16px;
+  box-shadow: var(--shadow-md);
+  position: relative;
+  /* Animación de hover más notoria */
+  transition: transform 0.3s ease, box-shadow 0.3s ease, border-color 0.3s ease;
+}
+.kpi:hover {
+  transform: translateY(-5px) scale(1.02);
+  box-shadow: var(--shadow-lg);
+  border-color: var(--brand-blue);
+}
+.kpi::before{
+  content:''; position:absolute; inset:0 0 auto 0; height: 4px; border-radius:16px 16px 0 0;
+  background: linear-gradient(90deg, var(--brand-blue), var(--brand-red));
+}
+.kpi-title{font-size:.9rem; color: var(--muted); margin-top: 2px}
+.kpi-value{font-size:1.8rem; font-weight:800; color:#111827; margin-top:4px}
+
+/* Paneles: tarjetas con headers claros y cuerpo aireado */
+.panel.card{
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  box-shadow: var(--shadow-md);
+}
+.panel .panel-header{display:flex; align-items:center; justify-content:space-between; padding:12px 14px; border-bottom:1px solid #eef1f5}
+.panel .panel-header h2{margin:0; font-size:1.1rem; color: var(--text)}
+.panel .panel-body{padding:12px}
+
+/* Tablas modernas */
+.table-container{overflow:auto}
+.table{width:100%; border-collapse: collapse}
+.table thead th{background:#f8fafc; color:#374151; font-weight:700; text-align:left; padding:12px; border-bottom:1px solid var(--border)}
+.table tbody td{padding:12px; border-bottom:1px solid #f1f5f9}
+/* Efecto de hover en las filas de la tabla más visible */
+.table tbody tr:hover{
+  background:#eef1f5;
+  box-shadow: inset 0 0 0 1px var(--border);
+  cursor: pointer;
+}
+.table-sticky thead th{position: sticky; top:0; z-index:2}
+
+/* Severidad por fila (inventario) */
+.table tbody tr.row-low { background: rgba(245, 158, 11, 0.10); }
+.table tbody tr.row-critical { background: rgba(220, 38, 38, 0.12); }
+.table tbody tr.row-low:hover { background: rgba(245, 158, 11, 0.18); }
+.table tbody tr.row-critical:hover { background: rgba(220, 38, 38, 0.2); }
+
+/* Badges de severidad de stock */
+.badge{display:inline-block; padding:2px 8px; border-radius:999px; font-size:12px; font-weight:700}
+.badge-stock-ok{background: var(--stock-ok); color:#fff}
+.badge-stock-low{background: var(--stock-low); color:#111}
+.badge-stock-critical{background: var(--stock-critical); color:#fff}
+
+/* Alertas estilizadas */
+.alerts-list { display: grid; gap: 10px; }
+.alert-item {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px;
+  background: var(--surface); box-shadow: var(--shadow-sm);
+}
+.alert-item .alert-title { font-weight: 700; color: var(--text); }
+.alert-item .alert-meta { color: var(--muted); font-size: .9rem; }
+.alert-item.is-critical { border-left: 6px solid var(--stock-critical); }
+.alert-item.is-low { border-left: 6px solid var(--stock-low); }
+.alert-item.is-ok { border-left: 6px solid var(--brand-blue); }
+
+/* Ocultar columnas opcionales en anchos intermedios */
+@media (max-width: 1100px){
+  #realtimeInventoryTable th[data-col="proveedor"],
+  #realtimeInventoryTable td[data-col="proveedor"],
+  #realtimeInventoryTable th[data-col="ubicacion"],
+  #realtimeInventoryTable td[data-col="ubicacion"]{ display:none; }
+}
+
+/* Tablas -> tarjetas en móvil (sin modificar la lógica ni HTML) */
+@media (max-width: 700px){
+  .table thead{display:none}
+  .table, .table tbody, .table tr, .table td{display:block; width:100%}
+  .table tr{margin-bottom:12px; border:1px solid var(--border); border-radius:12px; background:#fff; box-shadow: var(--shadow-sm); overflow:hidden}
+  .table td{border:none; border-bottom:1px solid #f1f5f9; padding:10px 12px; display:grid; grid-template-columns: 120px 1fr; gap:10px; align-items:center}
+  .table td:last-child{border-bottom:none}
+
+  /* Etiquetas automáticas por posición de columna */
+  #realtimeInventoryTable td:nth-child(1)::before{content:"Código"; font-weight:600; color:#374151}
+  #realtimeInventoryTable td:nth-child(2)::before{content:"Descripción"; font-weight:600; color:#374151}
+  #realtimeInventoryTable td:nth-child(3)::before{content:"Categoría"; font-weight:600; color:#374151}
+  #realtimeInventoryTable td:nth-child(4)::before{content:"Stock"; font-weight:600; color:#374151}
+  #realtimeInventoryTable td:nth-child(5)::before{content:"Tipo"; font-weight:600; color:#374151}
+  #realtimeInventoryTable td:nth-child(6)::before{content:"Proveedor"; font-weight:600; color:#374151}
+  #realtimeInventoryTable td:nth-child(7)::before{content:"Ubicación"; font-weight:600; color:#374151}
+
+  #recentMovementsTable td:nth-child(1)::before{content:"Fecha/Hora"; font-weight:600; color:#374151}
+  #recentMovementsTable td:nth-child(2)::before{content:"Usuario"; font-weight:600; color:#374151}
+  #recentMovementsTable td:nth-child(3)::before{content:"Operación"; font-weight:600; color:#374151}
+  #recentMovementsTable td:nth-child(4)::before{content:"Código"; font-weight:600; color:#374151}
+  #recentMovementsTable td:nth-child(5)::before{content:"Tipo"; font-weight:600; color:#374151}
+  #recentMovementsTable td:nth-child(6)::before{content:"Cambio"; font-weight:600; color:#374151}
+}
+
+/* Grids responsivos */
+.dash-grid{display:grid; gap:16px; grid-template-columns: 1fr; max-width: var(--content-width); width: 100%; margin: 0 auto; box-sizing: border-box; padding: 0}
+@media (min-width: 1100px){ .dash-grid{ grid-template-columns: 1.25fr 1fr } }
+
+/* Gráficas */
+.charts-grid{
+  display:grid; 
+  gap:16px; 
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+}
+.chart-card{
+  border: 1px solid var(--border); 
+  border-radius: 16px; 
+  padding: 12px; 
+  background: #fff; 
+  box-shadow: var(--shadow-md);
+  /* Estilos adicionales para un aspecto de tarjeta más pronunciado */
+  transition: transform 0.3s ease, box-shadow 0.3s ease;
+}
+.chart-card:hover {
+  transform: translateY(-4px);
+  box-shadow: var(--shadow-lg);
+}
+.chart-title{font-weight:700; margin-bottom:8px; color:#111827}
+.chart-controls{display:flex; gap:8px; margin-bottom:8px}
+.chart-controls input{min-height:40px; padding:10px 12px; border:1px solid #cfd6df; border-radius:12px}
+
+/* Drawer lateral derecho (dashboard) */
+#dash-side-drawer{position:fixed; top:0; right:0; height:100vh; width:320px; max-width:85vw;
+  background:linear-gradient(180deg, #1B3C5E 10%, rgba(0, 0, 0, 0.3) 60%, #1B3C5E 100%);
+  transform:translateX(100%);
+  transition:transform .25s ease; z-index:1200; display:flex; flex-direction:column;
+}
+#dash-side-drawer.open{transform:translateX(0)}
+#dash-menu-backdrop{position:fixed; inset:0; background:rgba(0,0,0,.35); display:none; z-index:1190}
+#dash-menu-backdrop.show{display:block}
+#dash-side-drawer .drawer-header{display:flex; align-items:center; justify-content:space-between; padding:14px 16px; border-bottom:1px solid #eef1f5; color:#fff}
+#dash-side-drawer #dash-drawer-close{background:#950303; border:1px solid #950303; color:#fff; border-radius:8px; width:36px; height:36px; cursor:pointer}
+#dash-side-drawer #dash-drawer-close:hover{background:#7e0202; border-color:#7e0202}
+#dash-side-drawer .drawer-content{padding:16px; display:flex; flex-direction:column; gap:16px}
+#dash-side-drawer .drawer-brand{display:flex; align-items:center; gap:10px}
+#dash-side-drawer .drawer-title{color:#fff; font-weight:700}
+#dash-side-drawer .drawer-user{display:flex; flex-direction:column; gap:2px; padding:12px; border:1px solid #eef1f5; border-radius:10px; background:#fafbfc}
+#dash-side-drawer .drawer-name{font-weight:600; color:#1f2937}
+#dash-side-drawer .drawer-role{font-size:.9rem; color:#6b7280}
+
+/* Overrides de alineación y estética para Toolbar y KPIs */
+.dash-toolbar{ max-width: var(--content-width); width: 100%; margin: 0 auto; }
+.dash-toolbar .toolbar-row{ justify-content: center; }
+.dash-toolbar input[type="text"],
+.dash-toolbar select{ max-width: 340px; }
+.dash-toolbar .muted{ text-align: center; width: 100%; }
+
+.dash-kpis{ max-width: var(--content-width); width: 100%; margin: 0 auto; }
+.kpi{
+  text-align: center;
+  border: 1px solid transparent;
+  background: linear-gradient(#ffffff,#ffffff) padding-box,
+              linear-gradient(135deg, var(--brand-blue), var(--brand-red)) border-box;
+  box-shadow: 0 8px 20px rgba(27,60,94,0.08);
+}
+/* Quitar la barra superior previa para evitar duplicar acentos */
+.kpi::before{ display: none; }
+.kpi-title{ font-weight: 600; letter-spacing: .2px; margin-bottom: 4px; }
+.kpi-value{
+  font-size: 2rem;
+  font-weight: 800;
+  line-height: 1.2;
+  background: linear-gradient(135deg, var(--brand-blue), var(--brand-red));
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+
+/* Center standalone dashboard sections and full-width cards */
+.overview-actions, .home-board, #panel-movements { max-width: var(--content-width); width: 100%; margin: 0 auto; } .dash-main .card { max-width: 100%; width: 100%; }
+
+/* Scanner modal reutiliza estilos globales del proyecto */
+
+/* Ajustes de responsividad adicionales */
+@media (max-width: 520px){
+  
+  .dash-user{width:100%; text-align:center}
+  .dash-nav{width:100%; justify-content:flex-end}
+  .chart-controls{flex-direction: column}
+}
+/* Movements panel "como el home" */
+.dash-grid #panel-movements.panel.card { 
+  grid-column: 1 / -1; 
+  min-width: 0;
+}
+
+/* Título del panel igual al home */
+#panel-movements .panel-header h2 {
+  font-size: 1rem;
+}
+
+/* Limitar altura de tablas y habilitar scroll (igual que home) */
+.home-board .table-container,
+#panel-movements .table-container,
+#panel-movements .panel-body.table-container {
+  max-height: 320px;
+  overflow: auto;
+}

@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Dashboard - Control de Inventario</title>
+    <!-- Los enlaces a tus hojas de estilo se mantienen sin cambios -->
+    <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="dashboard.css" />
+</head>
+<body>
+
+    <!-- Header del Dashboard -->
+    <header class="dash-header">
+        <div class="dash-brand">
+            <img src="imagenes/LOGO_ANDAMIOS_02.png" alt="Andamios Torres" class="brand-logo" />
+            <h1>Dashboard</h1>
+        </div>
+        <div class="dash-nav">
+            <div class="dash-user" id="dash-user">Usuario</div>
+            <button id="dash-menu-toggle" aria-label="Abrir menú">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="3" y1="6" x2="21" y2="6"></line>
+                <line x1="3" y1="12" x2="21" y2="12"></line>
+                <line x1="3" y1="18" x2="21" y2="18"></line>
+              </svg>
+            </button>
+        </div>
+    </header>
+
+    <!-- 
+        Se utiliza la etiqueta <main> para agrupar todo el contenido principal
+        del dashboard, lo que mejora la semántica y accesibilidad.
+    -->
+    <main class="dash-main">
+
+        <!-- Sección de herramientas: búsqueda y filtros -->
+        <section id="panel-toolbar" class="dash-toolbar card hidden">
+            <div class="toolbar-row">
+                <input id="dashboardSearch" type="text" placeholder="Buscar productos..." />
+                <select id="dashboardCategory">
+                    <option value="__all__">Todas las Categorías</option>
+                    <option value="Andamio marco y cruceta">Andamio marco y cruceta</option>
+                    <option value="Andamio multidireccional">Andamio multidireccional</option>
+                    <option value="Plataformas">Plataformas</option>
+                    <option value="Escaleras">Escaleras</option>
+                    <option value="Accesorios">Accesorios</option>
+                    <option value="Templetes">Templetes</option>
+                </select>
+                <!-- Se mantienen los selectores ocultos para la lógica JS -->
+                <select id="dashboardSupplier" class="hidden">
+                    <option value="__all__">Todos los Proveedores</option>
+                </select>
+                <select id="dashboardLocation" class="hidden">
+                    <option value="__all__">Todas las Ubicaciones</option>
+                </select>
+                <button id="btnScanDashboard" type="button" class="btn btn-secondary">
+                    Escanear QR
+                </button>
+            </div>
+            <div class="toolbar-row">
+                <div id="dashboardCount" class="muted"></div>
+            </div>
+        </section>
+
+        <!-- 
+            Sección de KPIs (Indicadores Clave de Rendimiento).
+            La estructura de la cuadrícula es ideal y no requiere cambios.
+        -->
+        <section class="dash-kpis">
+            <article class="kpi card">
+                <h3 class="kpi-title">Entradas (Hoy)</h3>
+                <div class="kpi-value" id="kpiEntradasHoy">0</div>
+            </article>
+            <article class="kpi card">
+                <h3 class="kpi-title">Salidas (Hoy)</h3>
+                <div class="kpi-value" id="kpiSalidasHoy">0</div>
+            </article>
+            <article class="kpi card">
+                <h3 class="kpi-title">Entradas (Semana)</h3>
+                <div class="kpi-value" id="kpiEntradasSemana">0</div>
+            </article>
+            <article class="kpi card">
+                <h3 class="kpi-title">Salidas (Semana)</h3>
+                <div class="kpi-value" id="kpiSalidasSemana">0</div>
+            </article>
+            <article class="kpi card">
+                <h3 class="kpi-title">Entradas (Mes)</h3>
+                <div class="kpi-value" id="kpiEntradasMes">0</div>
+            </article>
+            <article class="kpi card">
+                <h3 class="kpi-title">Salidas (Mes)</h3>
+                <div class="kpi-value" id="kpiSalidasMes">0</div>
+            </article>
+        </section>
+
+        <!-- Acciones rápidas (inicio) -->
+        <section class="overview-actions card">
+          <div class="overview-title">¿Qué deseas ver?</div>
+          <div class="overview-grid" style="display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));">
+            <button class="btn btn-primary" data-target="inventory">Inventario</button>
+            <button class="btn btn-secondary" data-target="movements">Movimientos</button>
+            <button class="btn btn-secondary" data-target="alerts">Alertas</button>
+            <button class="btn btn-secondary" data-target="charts">Mostrar gráficas</button>
+          </div>
+        </section>
+
+        <!-- Home board (inicio) -->
+        <section class="home-board card">
+          <div class="section working">
+            <h2><span class="dot dot-blue"></span> Alertas de stock</h2>
+            <div class="table-container">
+              <table class="table">
+                <thead>
+                  <tr>
+                    <th>Código</th>
+                    <th>Descripción</th>
+                    <th>Stock</th>
+                    <th>Mínimo</th>
+                    <th>Prioridad</th>
+                  </tr>
+                </thead>
+                <tbody id="board-alerts-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+          <div class="section researching">
+            <h2><span class="dot dot-orange"></span> Movimientos recientes</h2>
+            <div class="table-container">
+              <table class="table">
+                <thead>
+                  <tr>
+                    <th>Fecha/Hora</th>
+                    <th>Usuario</th>
+                    <th>Operación</th>
+                    <th>Código</th>
+                    <th>Cambio</th>
+                  </tr>
+                </thead>
+                <tbody id="board-movements-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+          <div class="section">
+            <h2><span class="dot dot-pink"></span> Top retirados (30 días)</h2>
+            <div class="table-container">
+              <table class="table">
+                <thead>
+                  <tr>
+                    <th>Código</th>
+                    <th>Cantidad</th>
+                  </tr>
+                </thead>
+                <tbody id="board-topused-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- Sección de Paneles Principales del Dashboard -->
+        <section class="dash-grid">
+            <!-- Panel de Inventario en tiempo real -->
+            <article id="panel-inventory" class="panel card hidden">
+                <div class="panel-header">
+                    <h2>Inventario en tiempo real</h2>
+                </div>
+                <div class="panel-body table-container">
+                    <table class="table table-sticky" id="realtimeInventoryTable">
+                        <thead>
+                            <tr>
+                                <th>Código</th>
+                                <th>Descripción</th>
+                                <th>Categoría</th>
+                                <th>Stock</th>
+                                <th>Tipo</th>
+                                <th class="col-optional" data-col="proveedor">Proveedor</th>
+                                <th class="col-optional" data-col="ubicacion">Ubicación</th>
+                            </tr>
+                        </thead>
+                        <tbody></tbody>
+                    </table>
+                </div>
+            </article>
+
+            <!-- Panel de Movimientos recientes -->
+            <article id="panel-movements" class="panel card hidden">
+                <div class="panel-header">
+                    <h2>Movimientos recientes</h2>
+                </div>
+                <div class="panel-body table-container">
+                    <table class="table" id="recentMovementsTable">
+                        <thead>
+                            <tr>
+                                <th>Fecha/Hora</th>
+                                <th>Usuario</th>
+                                <th>Operación</th>
+                                <th>Código</th>
+                                <th>Tipo</th>
+                                <th>Cambio</th>
+                            </tr>
+                        </thead>
+                        <tbody></tbody>
+                    </table>
+                </div>
+            </article>
+
+            <!-- Panel de Alertas y notificaciones -->
+            <article id="panel-alerts" class="panel card hidden">
+                <div class="panel-header">
+                    <h2>Alertas y notificaciones</h2>
+                </div>
+                <div class="panel-body">
+                    <div id="alertsList" class="alerts-list"></div>
+                </div>
+            </article>
+
+            <!-- Gráficas dispersas en paneles -->
+            <article id="panel-chart-consumption" class="panel card hidden panel-charts">
+              <div class="panel-header">
+                <h2>Consumo a lo largo del tiempo</h2>
+              </div>
+              <div class="panel-body">
+                <div class="chart-controls" style="margin-bottom:8px; display:flex; gap:8px; flex-wrap:wrap">
+                  <input id="chartProductCode" type="text" placeholder="Código de barras" />
+                  <button id="btnUpdateConsumptionChart" class="btn btn-secondary" type="button">Actualizar</button>
+                </div>
+                <canvas id="chartConsumption"></canvas>
+              </div>
+            </article>
+
+            <article id="panel-chart-stockcat" class="panel card hidden panel-charts">
+              <div class="panel-header">
+                <h2>Proporción de stock por categoría</h2>
+              </div>
+              <div class="panel-body">
+                <canvas id="chartStockByCategory"></canvas>
+              </div>
+            </article>
+
+            <article id="panel-chart-stockmin" class="panel card hidden panel-charts">
+              <div class="panel-header">
+                <h2>Stock actual vs mínimo</h2>
+              </div>
+              <div class="panel-body">
+                <canvas id="chartStockVsMin"></canvas>
+              </div>
+            </article>
+
+            <article id="panel-chart-topused" class="panel card hidden panel-charts">
+              <div class="panel-header">
+                <h2>Top productos más retirados (últimos 30 días)</h2>
+              </div>
+              <div class="panel-body">
+                <canvas id="chartTopUsed"></canvas>
+              </div>
+            </article>
+
+            <article id="panel-chart-tipo" class="panel card hidden panel-charts">
+              <div class="panel-header">
+                <h2>Distribución por tipo (Renta vs Venta)</h2>
+              </div>
+              <div class="panel-body">
+                <canvas id="chartTipo"></canvas>
+              </div>
+            </article>
+
+            <article id="panel-chart-dailymoves" class="panel card hidden panel-charts">
+              <div class="panel-header">
+                <h2>Movimientos por día (últimos 14)</h2>
+              </div>
+              <div class="panel-body">
+                <canvas id="chartDailyMoves"></canvas>
+              </div>
+            </article>
+
+            <article id="panel-chart-critical" class="panel card hidden panel-charts">
+              <div class="panel-header">
+                <h2>Productos con menor stock (Top críticos)</h2>
+              </div>
+              <div class="panel-body">
+                <canvas id="chartCritical"></canvas>
+              </div>
+            </article>
+        </section>
+    </main>
+
+    <!-- Modal de escaneo -->
+    <div id="dash-scanner-modal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <strong>Escanear código</strong>
+                <button id="dash-cerrar-scanner" type="button" class="btn btn-secondary modal-close">Cerrar</button>
+            </div>
+            <div id="dash-scanner" class="scanner-box"></div>
+            <div id="dash-scan-result" class="muted" style="padding:8px 0 0 0"></div>
+        </div>
+    </div>
+
+    <!-- Drawer lateral derecho -->
+    <div id="dash-menu-backdrop"></div>
+    <aside id="dash-side-drawer" aria-hidden="true">
+      <div class="drawer-header">
+        <strong>Menú</strong>
+        <button id="dash-drawer-close" aria-label="Cerrar">×</button>
+      </div>
+      <div class="drawer-content">
+        <div class="drawer-brand">
+          <img src="imagenes/LOGO_ANDAMIOS_02.png" alt="Andamios Torres" class="brand-logo" />
+          <div class="drawer-title">Dashboard</div>
+        </div>
+        <a class="btn btn-primary" href="index.html">Ir a Inventario</a>
+        <div class="drawer-nav" style="display:flex;flex-direction:column;gap:10px;margin-top:6px">
+          <button class="btn btn-secondary" data-target="inventory">Inventario en tiempo real</button>
+          <button class="btn btn-secondary" data-target="movements">Movimientos recientes</button>
+          <button class="btn btn-secondary" data-target="alerts">Alertas</button>
+          <button class="btn btn-secondary" data-target="charts">Mostrar gráficas</button>
+        </div>
+        <div class="drawer-user">
+          <div class="drawer-name" id="dash-drawer-username">Usuario</div>
+          <div class="drawer-role" id="dash-drawer-role"></div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Scripts: librerías de gráficos y utilidades -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+    <script src="https://unpkg.com/html5-qrcode"></script>
+    <script src="dashboard.js"></script>
+    <script>
+      (function(){
+        const toggle = document.getElementById('dash-menu-toggle');
+        const drawer = document.getElementById('dash-side-drawer');
+        const backdrop = document.getElementById('dash-menu-backdrop');
+        const closeBtn = document.getElementById('dash-drawer-close');
+
+        function openDrawer(){
+          drawer.removeAttribute('inert');
+          drawer.setAttribute('aria-hidden','false');
+          drawer.classList.add('open');
+          backdrop.classList.add('show');
+          closeBtn?.focus();
+        }
+        function closeDrawer(){
+          const active = document.activeElement;
+          if (active && drawer.contains(active)) {
+            try { active.blur(); } catch(e){}
+            toggle?.focus();
+          }
+          drawer.classList.remove('open');
+          backdrop.classList.remove('show');
+          drawer.setAttribute('aria-hidden','true');
+          drawer.setAttribute('inert','');
+        }
+        toggle?.addEventListener('click', openDrawer);
+        closeBtn?.addEventListener('click', closeDrawer);
+        backdrop?.addEventListener('click', closeDrawer);
+        document.addEventListener('keydown', (e)=>{ if (e.key==='Escape' && drawer.classList.contains('open')) closeDrawer(); });
+        // Poblar datos de usuario en el drawer
+        try {
+          const u = JSON.parse(localStorage.getItem('userInfo')||'null');
+          if (u) {
+            document.getElementById('dash-drawer-username').textContent = u.nombre_completo || u.username || '';
+            document.getElementById('dash-drawer-role').textContent = '('+(u.rol||'')+')';
+          } else {
+            const headerUser = document.getElementById('dash-user')?.textContent || '';
+            document.getElementById('dash-drawer-username').textContent = headerUser;
+          }
+        } catch(_){}
+        // Navegación de paneles desde el drawer
+        const invBtn = document.querySelector('#dash-side-drawer .drawer-nav [data-target="inventory"]');
+        const movBtn = document.querySelector('#dash-side-drawer .drawer-nav [data-target="movements"]');
+        const alertBtn = document.querySelector('#dash-side-drawer .drawer-nav [data-target="alerts"]');
+        const chartsBtn = document.querySelector('#dash-side-drawer .drawer-nav [data-target="charts"]');
+
+        const allPanels = Array.from(document.querySelectorAll('#panel-inventory, #panel-movements, #panel-alerts, .panel-charts'));
+
+        function showOnlyPanels(key){
+          // ocultar todos
+          allPanels.forEach(el => el?.classList.add('hidden'));
+          // mostrar según key
+          if (key === 'charts') {
+            document.querySelectorAll('.panel-charts').forEach(el => el.classList.remove('hidden'));
+          } else {
+            const id = key === 'inventory' ? '#panel-inventory'
+                    : key === 'movements' ? '#panel-movements'
+                    : key === 'alerts' ? '#panel-alerts' : null;
+            if (id) document.querySelector(id)?.classList.remove('hidden');
+          }
+          // mostrar/ocultar toolbar según selección
+          const toolbar = document.getElementById('panel-toolbar');
+          if (toolbar) toolbar.classList.toggle('hidden', key !== 'inventory');
+
+          // cerrar drawer y forzar resize para gráficas
+          closeDrawer();
+          try { setTimeout(()=> window.dispatchEvent(new Event('resize')), 50); } catch(e){}
+          try { document.querySelector('.dash-grid')?.scrollIntoView({ behavior:'smooth' }); } catch(e){}
+        }
+
+        invBtn?.addEventListener('click', ()=> showOnlyPanels('inventory'));
+        movBtn?.addEventListener('click', ()=> showOnlyPanels('movements'));
+        alertBtn?.addEventListener('click', ()=> showOnlyPanels('alerts'));
+        chartsBtn?.addEventListener('click', ()=> showOnlyPanels('charts'));
+        document.querySelectorAll('.overview-actions [data-target]')
+          .forEach(b=> b.addEventListener('click', ()=> showOnlyPanels(b.dataset.target)));
+      })();
+    </script>
+
+</body>
+</html>

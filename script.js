@@ -1,0 +1,918 @@
+// Elementos de la interfaz de login
+const loginScreen = document.getElementById('login-screen');
+const loginForm = document.getElementById('login-form');
+const usernameInput = document.getElementById('username');
+const passwordInput = document.getElementById('password');
+const loginError = document.getElementById('login-error');
+
+// Elementos de la interfaz de inventario
+const inventoryScreen = document.getElementById('inventory-screen');
+const mensajeEstado = document.getElementById('mensaje_estado');
+// Flujo single
+const inputCodigoSingle = document.getElementById('codigo_barras');
+const infoProductoDiv = document.getElementById('info_producto');
+const inputCantidadSingle = document.getElementById('cantidad');
+const btnEntrada = document.getElementById('btn_entrada');
+const btnSalida = document.getElementById('btn_salida');
+const btnScanSingle = document.getElementById('btn_scan_single');
+// Multi
+const agregarMaterialBtn = document.getElementById('agregar-material');
+const materialesLista = document.getElementById('materiales-lista');
+const movimientosForm = document.getElementById('movimientos-form');
+// Toggle de modos
+const btnModoSimple = document.getElementById('btn_modo_simple');
+const btnModoMultiple = document.getElementById('btn_modo_multiple');
+const singleSection = document.getElementById('single-section');
+const multiSection = document.getElementById('multi-section');
+// Scanner
+const scannerModal = document.getElementById('scanner-modal');
+const cerrarScannerBtn = document.getElementById('cerrar-scanner');
+let html5QrCode = null;
+let inputCodigoActivo = null; // input que recibirá el valor escaneado
+
+// Imagen del lobo
+const wolfImage = document.getElementById('wolf-image');
+
+// Helpers de autenticación
+const getToken = () => localStorage.getItem('token') || '';
+const getAuthHeaders = (extra = {}) => {
+    const token = getToken();
+    return token ? { ...extra, Authorization: `Bearer ${token}` } : extra;
+};
+
+// ---------------- Select personalizado (UI de opciones estilizada y responsiva) ----------------
+let __cselect_outside_handler_installed = false;
+
+function closeAllCustomSelects(exceptWrapper) {
+    document.querySelectorAll('.cselect-wrapper[data-open="1"]').forEach(w => {
+        if (w !== exceptWrapper) {
+            w.dataset.open = '0';
+            const panel = w.__cPanel || w.querySelector('.cselect-panel');
+            if (panel) {
+                panel.style.display = 'none';
+                // Si estaba porteado al body, devolverlo a su wrapper
+                if (panel.parentElement === document.body) {
+                    try { w.appendChild(panel); } catch (_) {}
+                }
+            }
+        }
+    });
+}
+
+function enhanceSelect(sel) {
+    if (!sel || sel.dataset.enhanced === '1') return;
+
+    // Contenedor para el select custom
+    const wrapper = document.createElement('div');
+    wrapper.className = 'cselect-wrapper';
+    wrapper.style.cssText = [
+        'position: relative;',
+        'display: block;',
+        'width: 100%;',
+        'max-width: 100%;'
+    ].join('');
+
+    // Insertar wrapper y mover select dentro
+    const parent = sel.parentNode;
+    parent.insertBefore(wrapper, sel);
+    wrapper.appendChild(sel);
+
+    // Ocultar select nativo manteniendo comportamiento
+    sel.style.position = 'absolute';
+    sel.style.opacity = '0';
+    sel.style.pointerEvents = 'none';
+    sel.style.width = '0';
+    sel.style.height = '0';
+    sel.tabIndex = -1;
+
+    // Área visible (display)
+    const display = document.createElement('div');
+    display.className = 'cselect-display';
+    display.setAttribute('role', 'button');
+    display.setAttribute('tabindex', '0');
+    display.style.cssText = [
+        'width:100%;',
+        'min-height:40px;',
+        'background:#fff;',
+        'border:1px solid #cfd6df;',
+        'border-radius:14px;',
+        'padding:8px 40px 8px 12px;',
+        'box-shadow:0 1px 2px rgba(16,24,40,0.06), inset 0 1px 0 rgba(255,255,255,0.6);',
+        'display:flex;',
+        'align-items:center;',
+        'justify-content:space-between;',
+        'cursor:pointer;',
+        'color:#1f2937;',
+        'font-weight:500;',
+        'user-select:none;',
+        'transition:box-shadow .2s ease, border-color .2s ease, transform .12s ease;'
+    ].join('');
+
+    const labelSpan = document.createElement('span');
+    labelSpan.className = 'cselect-label';
+    labelSpan.textContent = sel.options[sel.selectedIndex]?.textContent || '';
+    // Estado placeholder (si la opción seleccionada es deshabilitada o sin valor)
+    function updatePlaceholderState() {
+        const opt = sel.options[sel.selectedIndex];
+        const isPlaceholder = !sel.value || !opt || opt.disabled || opt.value === '';
+        display.dataset.placeholder = isPlaceholder ? '1' : '0';
+    }
+    updatePlaceholderState();
+
+    const caret = document.createElement('span');
+    caret.setAttribute('aria-hidden', 'true');
+    caret.style.cssText = [
+        'position:absolute;',
+        'right:12px;',
+        'width:18px;',
+        'height:18px;',
+        'pointer-events:none;',
+        `background:url("data:image/svg+xml,%3Csvg fill='none' stroke='%237c86a2' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' viewBox='0 0 24 24'%3E%3Cpath d='M19 9l-7 7-7-7'/%3E%3C/svg%3E") no-repeat center / 18px 18px;`
+    ].join('');
+
+    display.appendChild(labelSpan);
+    display.appendChild(caret);
+
+    // Panel de opciones
+    const panel = document.createElement('div');
+    panel.className = 'cselect-panel';
+    // Referencia para manejo global
+    wrapper.__cPanel = panel;
+    panel.setAttribute('role', 'listbox');
+    panel.style.cssText = [
+        'position:absolute;',
+        'left:0; right:0;',
+        'top:calc(100% + 6px);',
+        'background:#fff;',
+        'border:1px solid #cfd6df;',
+        'border-radius:12px;',
+        'box-shadow:0 8px 24px rgba(16,24,40,0.16);',
+        'max-height:240px;',
+        'overflow:auto;',
+        'display:none;',
+        'z-index:2000;'
+    ].join('');
+
+    function buildOptions() {
+        panel.innerHTML = '';
+        Array.from(sel.options).forEach((opt) => {
+            const item = document.createElement('div');
+            item.className = 'cselect-option';
+            item.setAttribute('role', 'option');
+            item.dataset.value = opt.value;
+            item.textContent = opt.textContent;
+            item.style.cssText = [
+                'padding:10px 12px;',
+                'font-size:15px;',
+                'line-height:1.4;',
+                'cursor:pointer;',
+                'color:#1f2937;',
+                'background:#fff;'
+            ].join('');
+            if (opt.disabled) {
+                item.style.color = '#9ca3af';
+                item.style.cursor = 'not-allowed';
+            }
+            if (opt.selected) {
+                item.style.background = '#e5f0ff';
+                item.style.color = '#1B3C5E';
+                item.dataset.active = '1';
+            }
+            item.addEventListener('click', () => {
+                if (opt.disabled) return;
+                sel.value = opt.value;
+                sel.dispatchEvent(new Event('change', { bubbles: true }));
+                labelSpan.textContent = opt.textContent;
+                panel.querySelectorAll('.cselect-option[data-active="1"]').forEach(n => {
+                    n.dataset.active = '0';
+                    n.style.background = '#fff';
+                    n.style.color = '#1f2937';
+                });
+                item.dataset.active = '1';
+                item.style.background = '#e5f0ff';
+                item.style.color = '#1B3C5E';
+                wrapper.dataset.open = '0';
+                panel.style.display = 'none';
+            });
+            item.addEventListener('mouseenter', () => { if (!opt.disabled) item.style.background = '#f3f4f6'; });
+            item.addEventListener('mouseleave', () => {
+                if (item.dataset.active === '1') { item.style.background = '#e5f0ff'; return; }
+                item.style.background = '#fff';
+            });
+            panel.appendChild(item);
+        });
+    }
+
+    buildOptions();
+
+    function openPanel() {
+        if (sel.disabled) return;
+        closeAllCustomSelects(wrapper);
+        wrapper.dataset.open = '1';
+        // Posicionar como portal fijo al body para evitar overflow/clipping
+        const rect = display.getBoundingClientRect();
+        panel.style.position = 'fixed';
+        panel.style.left = rect.left + 'px';
+        panel.style.top = Math.round(rect.bottom + 6) + 'px';
+        panel.style.width = rect.width + 'px';
+        // Altura máxima visible en viewport
+        const espacioAbajo = window.innerHeight - rect.bottom - 16;
+        const maxAltura = Math.max(140, Math.min(240, espacioAbajo));
+        panel.style.maxHeight = maxAltura + 'px';
+        panel.style.zIndex = '9999';
+        panel.style.display = 'block';
+        if (panel.parentElement !== document.body) document.body.appendChild(panel);
+        // Cerrar en scroll/resize para evitar desalineación
+        window.addEventListener('scroll', closePanel, true);
+        window.addEventListener('resize', closePanel, { once: true });
+    }
+    function closePanel() {
+        wrapper.dataset.open = '0';
+        panel.style.display = 'none';
+        // Devolver panel al wrapper para mantener estructura
+        try { if (panel.parentElement === document.body) wrapper.appendChild(panel); } catch (_) {}
+        window.removeEventListener('scroll', closePanel, true);
+    }
+
+    display.addEventListener('click', () => {
+        if (wrapper.dataset.open === '1') closePanel(); else openPanel();
+    });
+    display.addEventListener('keydown', (e) => {
+        if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); openPanel(); }
+        if (e.key === 'Escape') { e.preventDefault(); closePanel(); }
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            e.preventDefault();
+            const opts = Array.from(sel.options).filter(o => !o.disabled);
+            const idx = opts.findIndex(o => o.value === sel.value);
+            const next = e.key === 'ArrowDown' ? Math.min(idx + 1, opts.length - 1) : Math.max(idx - 1, 0);
+            if (next >= 0) {
+                sel.value = opts[next].value;
+                sel.dispatchEvent(new Event('change', { bubbles: true }));
+                labelSpan.textContent = opts[next].textContent;
+                buildOptions();
+            }
+        }
+    });
+
+    sel.addEventListener('change', () => {
+        labelSpan.textContent = sel.options[sel.selectedIndex]?.textContent || '';
+        updatePlaceholderState();
+        buildOptions();
+    });
+
+    function applyDisabledState() {
+        if (sel.disabled) {
+            display.style.opacity = '0.6';
+            display.style.cursor = 'not-allowed';
+        } else {
+            display.style.opacity = '1';
+            display.style.cursor = 'pointer';
+        }
+    }
+    applyDisabledState();
+
+    wrapper.appendChild(display);
+    wrapper.appendChild(panel);
+
+    sel.dataset.enhanced = '1';
+
+    if (!__cselect_outside_handler_installed) {
+        document.addEventListener('click', (ev) => {
+            const w = ev.target.closest('.cselect-wrapper');
+            const inPanel = ev.target.closest('.cselect-panel');
+            if (!w && !inPanel) closeAllCustomSelects(null);
+        });
+        __cselect_outside_handler_installed = true;
+    }
+}
+
+function initCustomSelects() {
+    const nodes = document.querySelectorAll('#inventoryCategory, #inventoryStock, #tipo_material, .tipo-operacion, .tipo-inventario');
+    nodes.forEach(enhanceSelect);
+}
+
+// Función para detectar si es dispositivo móvil
+function isMobileDevice() {
+    return window.innerWidth <= 768 || 
+           /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+}
+
+// Función para mostrar/ocultar la imagen del lobo según el dispositivo
+function toggleWolfImage() {
+    // Solo ejecutar si estamos en la pantalla de inventario
+    if (inventoryScreen.classList.contains('hidden')) {
+        return; // No hacer nada si estamos en el login
+    }
+    
+    if (isMobileDevice()) {
+        wolfImage.style.display = 'none';
+    } else {
+        wolfImage.style.display = 'block';
+    }
+}
+
+// Ejecutar al cargar la página
+document.addEventListener('DOMContentLoaded', () => {
+    toggleWolfImage();
+    // Inicializar selects personalizados al cargar el DOM
+    try { initCustomSelects(); } catch (e) { console.warn('Init custom selects falló', e); }
+});
+
+// Ejecutar cuando cambie el tamaño de la ventana
+window.addEventListener('resize', toggleWolfImage);
+
+// Lógica para el inicio de sesión
+loginForm.addEventListener('submit', async (e) => {
+    e.preventDefault(); // Evita que el formulario se envíe
+
+    const username = usernameInput.value;
+    const password = passwordInput.value;
+
+    if (username && password) {
+        await handleLogin(username, password);
+    } else {
+        alert('Por favor, completa todos los campos');
+    }
+});
+
+// Cambiar de modo
+
+btnModoSimple?.addEventListener('click', () => mostrarModo('simple'));
+btnModoMultiple?.addEventListener('click', () => mostrarModo('multiple'));
+
+// Resaltar botón activo
+function marcarBotonActivo(modo) {
+    if (!btnModoSimple || !btnModoMultiple) return;
+    btnModoSimple.classList.toggle('active', modo === 'simple');
+    btnModoMultiple.classList.toggle('active', modo === 'multiple');
+}
+
+function mostrarModo(modo) {
+    if (modo === 'simple') {
+        singleSection.classList.remove('hidden');
+        multiSection.classList.add('hidden');
+    } else {
+        singleSection.classList.add('hidden');
+        multiSection.classList.remove('hidden');
+        if (materialesLista.children.length === 0) agregarFilaMaterial();
+    }
+    marcarBotonActivo(modo);
+}
+
+// Modo por defecto
+marcarBotonActivo('simple');
+
+// ---------- Flujo original (single) ----------
+inputCodigoSingle?.addEventListener('change', async () => {
+    const codigoBarras = inputCodigoSingle.value.trim();
+    if (!codigoBarras) return;
+    const tipoSelect = document.getElementById('tipo_material')?.value;
+    const tipo = tipoSelect || inferirTipoDesdeCodigo(codigoBarras);
+    if (!tipo) {
+        infoProductoDiv.innerHTML = '<p class="placeholder">Selecciona el tipo de material</p>';
+        return;
+    }
+    try {
+        const response = await fetch(`/api/inventario/${tipo}/${encodeURIComponent(codigoBarras)}`, { headers: getAuthHeaders() });
+        if (response.ok) {
+            const data = await response.json();
+            infoProductoDiv.innerHTML = `
+                <p><strong>Descripción:</strong> ${data.descripcion ?? ''}</p>
+                <p><strong>Stock Actual:</strong> ${data.stock ?? 0}</p>
+            `;
+        } else {
+            infoProductoDiv.innerHTML = '<p class="placeholder">Producto no encontrado</p>';
+        }
+    } catch (err) {
+        console.error(err);
+        infoProductoDiv.innerHTML = '<p class="placeholder">Error al conectar con el servidor</p>';
+    }
+});
+
+async function actualizarStockSingle(operacion) {
+    const codigoBarras = inputCodigoSingle.value.trim();
+    const cantidad = parseFloat(inputCantidadSingle.value);
+    const tipoMaterial = document.getElementById('tipo_material').value; // Obtener el tipo seleccionado
+    
+    if (!codigoBarras || !Number.isFinite(cantidad) || cantidad <= 0) {
+        mensajeEstado.textContent = 'Por favor, ingresa un código y una cantidad válida.';
+        return;
+    }
+    if (!tipoMaterial) {
+        mensajeEstado.textContent = 'Selecciona el tipo de material.';
+        return;
+    }
+    
+    try {
+        const response = await fetch('/api/actualizar-stock', {
+            method: 'POST',
+            headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+            body: JSON.stringify({ tipo: tipoMaterial, codigoBarras, cantidad, operacion })
+        });
+        const data = await response.json();
+        if (response.ok) {
+            // La API ahora devuelve un mensaje claro y el nuevo stock.
+            mensajeEstado.textContent = data.mensaje || 'Operación exitosa.';
+            
+            // Actualizar la UI con la información que ya tenemos, sin hacer otra llamada.
+            const descripcionHTML = infoProductoDiv.querySelector('p:first-child')?.innerHTML || `<strong>Código:</strong> ${codigoBarras}`;
+            infoProductoDiv.innerHTML = `
+                <p>${descripcionHTML}</p>
+                <p><strong>Stock Actual:</strong> ${data.nuevoStock}</p>
+            `;
+        } else {
+            mensajeEstado.textContent = data.mensaje || 'Error en la operación';
+        }
+    } catch (error) {
+        console.error('Error:', error);
+        mensajeEstado.textContent = 'Error al conectar con el servidor';
+    }
+}
+
+btnEntrada?.addEventListener('click', () => actualizarStockSingle('entrada'));
+btnSalida?.addEventListener('click', () => actualizarStockSingle('salida'));
+btnScanSingle?.addEventListener('click', () => {
+    inputCodigoActivo = inputCodigoSingle;
+    abrirScanner();
+});
+
+// Utilidad: detectar tipo por patrón conocido; si contiene "-REN-" será renta
+function inferirTipoDesdeCodigo(codigo) {
+    if (!codigo) return 'venta';
+    return codigo.includes('-REN-') ? 'renta' : 'venta';
+}
+
+// Crear una fila de material
+function crearElementoFila() {
+    const fila = document.createElement('div');
+    fila.className = 'material-fila';
+
+    fila.innerHTML = `
+
+        <input type="text" class="codigo-barras" placeholder="Código de barras" />
+        <button type="button" class="escanear-codigo" aria-label="Escanear">
+            <img src="imagenes/Qr.png" alt="Escanear" class="icon-qr" />
+        </button>
+        <select class="tipo-operacion">
+            <option value="" selected disabled hidden>Selecciona operación</option>
+            <option value="entrada">Entrada</option>
+            <option value="salida">Salida</option>
+        </select>
+        
+        <select class="tipo-inventario">
+            <option value="" selected disabled hidden>Selecciona tipo de material</option>
+            <option value="venta">Venta</option>
+            <option value="renta">Renta</option>
+        </select>
+        <input type="number" min="0.01" step="0.01" class="cantidad" placeholder="Cantidad" />
+        <button type="button" class="eliminar-fila">Eliminar</button>
+        <span class="info-stock" style="font-size:12px; color:#555;"></span>
+    `;
+
+    const inputCodigo = fila.querySelector('.codigo-barras');
+    const selectTipoInv = fila.querySelector('.tipo-inventario');
+    const selectOperacion = fila.querySelector('.tipo-operacion');
+    const infoStock = fila.querySelector('.info-stock');
+
+    // Mejorar UI de selects (custom) en filas dinámicas
+    enhanceSelect(selectOperacion);
+    enhanceSelect(selectTipoInv);
+
+    // Al cambiar código, cargar info
+    inputCodigo.addEventListener('change', async () => {
+        const codigo = inputCodigo.value.trim();
+        if (!codigo) return;
+        const tipo = selectTipoInv.value;
+        if (!tipo) { infoStock.textContent = ' | Selecciona tipo de material'; return; }
+        await cargarInfoProducto(tipo, codigo, infoStock);
+    });
+
+    // También al cambiar tipo
+    selectTipoInv.addEventListener('change', async () => {
+        const codigo = inputCodigo.value.trim();
+        if (!codigo) return;
+        const tipo = selectTipoInv.value;
+        if (!tipo) { infoStock.textContent = ' | Selecciona tipo de material'; return; }
+        await cargarInfoProducto(tipo, codigo, infoStock);
+    });
+
+    // Botón escanear
+    fila.querySelector('.escanear-codigo').addEventListener('click', () => {
+        inputCodigoActivo = inputCodigo;
+        abrirScanner();
+    });
+
+    // Eliminar fila
+    fila.querySelector('.eliminar-fila').addEventListener('click', () => {
+        fila.remove();
+    });
+
+    return fila;
+}
+
+function agregarFilaMaterial() {
+    const nuevaFila = crearElementoFila();
+    materialesLista.appendChild(nuevaFila);
+}
+
+agregarMaterialBtn.addEventListener('click', agregarFilaMaterial);
+
+// Cargar info de un producto y mostrar stock
+async function cargarInfoProducto(tipo, codigo, infoElement) {
+    try {
+        const response = await fetch(`/api/inventario/${tipo}/${encodeURIComponent(codigo)}`, { headers: getAuthHeaders() });
+        if (response.ok) {
+            const data = await response.json();
+            infoElement.textContent = ` | ${data.descripcion ?? ''} | Stock: ${data.stock ?? 0}`;
+        } else {
+            infoElement.textContent = ' | Producto no encontrado';
+        }
+    } catch (err) {
+        console.error(err);
+        infoElement.textContent = ' | Error de conexión';
+    }
+}
+
+// Enviar múltiples movimientos en serie
+movimientosForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    mensajeEstado.textContent = '';
+
+    const filas = Array.from(materialesLista.querySelectorAll('.material-fila'));
+    if (filas.length === 0) {
+        mensajeEstado.textContent = 'Agrega al menos un material.';
+        return;
+    }
+
+    let exitos = 0;
+    let errores = 0;
+
+    for (const fila of filas) {
+        const operacion = fila.querySelector('.tipo-operacion').value;
+        const codigoBarras = fila.querySelector('.codigo-barras').value.trim();
+        const cantidad = parseFloat(fila.querySelector('.cantidad').value);
+        const tipoSeleccion = fila.querySelector('.tipo-inventario').value;
+        const tipo = tipoSeleccion;
+
+        if (!codigoBarras || !Number.isFinite(cantidad) || cantidad <= 0 || !tipo || !operacion) {
+            errores++;
+            continue;
+        }
+
+        try {
+            const resp = await fetch('/api/actualizar-stock', {
+                method: 'POST',
+                headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+                body: JSON.stringify({ tipo, codigoBarras, cantidad, operacion })
+            });
+            if (resp.ok) {
+                exitos++;
+            } else {
+                errores++;
+            }
+        } catch (err) {
+            console.error(err);
+            errores++;
+        }
+    }
+
+    mensajeEstado.textContent = `Movimientos procesados. Éxitos: ${exitos}, Errores: ${errores}`;
+});
+
+// Función para mostrar productos en una tabla
+function displayProducts(products) {
+    const tableBody = document.querySelector("#inventoryTable tbody");
+    tableBody.innerHTML = ""; // Limpiar las filas existentes
+
+    products.forEach(product => {
+        const row = document.createElement("tr");
+        const categoria = inferirCategoria(product.descripcion);
+        const stock = Number(product.stock || 0);
+        // Usar badges coherentes con CSS (Monday-like)
+        const stockBadge = stock > 0
+            ? `<span class="badge badge-success">${stock}</span>`
+            : `<span class="badge badge-error">0</span>`;
+        const desc = (product.descripcion || '').replace(/"/g, '&quot;');
+        row.innerHTML = `
+            <td data-label="Código">${product.codigo_barras}</td>
+            <td data-label="Descripción" title="${desc}" style="max-width: 420px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${product.descripcion}</td>
+            <td data-label="Categoría">${categoria}</td>
+            <td data-label="Stock">${stockBadge}</td>
+            <td data-label="Tipo">${product.tipo}</td>
+        `;
+        // Marcar fila crítica cuando no hay stock
+        if (stock === 0) {
+            row.classList.add('row-critical');
+        }
+        tableBody.appendChild(row);
+    });
+
+    const count = document.getElementById('inventoryCount');
+    count.textContent = `${products.length} resultados`;
+}
+
+// Ejemplo de uso (reemplaza con tu obtención de datos real)
+let INVENTORY_CACHE = [];
+
+function inferirCategoria(descripcion = '') {
+    const d = (descripcion || '').toLowerCase();
+    if (/(marco|cruceta)/.test(d)) return 'Andamio marco y cruceta';
+    if (/(roseta|larguero|vertical|multidireccional|rosetas)/.test(d)) return 'Andamio multidireccional';
+    if (/(plataforma|tablero|escotilla)/.test(d)) return 'Plataformas';
+    if (/(escalera)/.test(d)) return 'Escaleras';
+    if (/(rodaja|rueda)/.test(d)) return 'Rodajas';
+    if (/(accesorio|abrazadera|cople|candado|grapa|roseta|tornillo|barandal|pasamanos)/.test(d)) return 'Accesorios';
+    if (/(templete)/.test(d)) return 'Templete';
+    return 'Otros';
+}
+
+function poblarCategorias(products) {
+    const select = document.getElementById('inventoryCategory');
+    const categorias = Array.from(new Set(products.map(p => inferirCategoria(p.descripcion)))).sort();
+    categorias.forEach(cat => {
+        const opt = document.createElement('option');
+        opt.value = cat;
+        opt.textContent = cat;
+        select.appendChild(opt);
+    });
+}
+
+let SORT_STATE = { key: 'categoria', dir: 'asc' };
+
+function filtrarYMostrar() {
+    const q = document.getElementById('inventorySearch').value.trim().toLowerCase();
+    const cat = document.getElementById('inventoryCategory').value;
+    const stockFilter = document.getElementById('inventoryStock').value; // __all__ | con | sin
+    const showRenta = document.getElementById('chipRenta').classList.contains('active');
+    const showVenta = document.getElementById('chipVenta').classList.contains('active');
+
+    let filtrados = INVENTORY_CACHE.filter(p => {
+        if (!showRenta && p.tipo === 'renta') return false;
+        if (!showVenta && p.tipo === 'venta') return false;
+        if (cat !== '__all__' && inferirCategoria(p.descripcion) !== cat) return false;
+        if (stockFilter === 'con' && (!p.stock || Number(p.stock) <= 0)) return false;
+        if (stockFilter === 'sin' && (p.stock && Number(p.stock) > 0)) return false;
+        if (q) {
+            const hay = (p.codigo_barras || '').toLowerCase().includes(q) || (p.descripcion || '').toLowerCase().includes(q);
+            if (!hay) return false;
+        }
+        return true;
+    });
+
+    filtrados = sortProducts(filtrados);
+
+    displayProducts(filtrados);
+}
+
+function toggleSort(key) {
+    if (!key) return;
+    if (SORT_STATE.key === key) {
+        SORT_STATE.dir = SORT_STATE.dir === 'asc' ? 'desc' : 'asc';
+    } else {
+        SORT_STATE.key = key;
+        SORT_STATE.dir = 'asc';
+    }
+    updateSortIndicators();
+    filtrarYMostrar();
+}
+
+function updateSortIndicators() {
+    document.querySelectorAll('#inventoryTable thead th').forEach(th => {
+        const span = th.querySelector('.sort-indicator');
+        const isActive = th.dataset.sort === SORT_STATE.key;
+        if (span) span.textContent = isActive ? (SORT_STATE.dir === 'asc' ? '▲' : '▼') : '';
+    });
+}
+
+function sortProducts(arr) {
+    const key = SORT_STATE.key;
+    const dir = SORT_STATE.dir === 'asc' ? 1 : -1;
+    const getCat = (p) => inferirCategoria(p.descripcion);
+    const getVal = (p) => {
+        if (key === 'categoria') return getCat(p);
+        if (key === 'descripcion') return p.descripcion || '';
+        if (key === 'codigo') return p.codigo_barras || '';
+        if (key === 'tipo') return p.tipo || '';
+        if (key === 'stock') return Number(p.stock || 0);
+        return '';
+    };
+    return arr.slice().sort((a,b) => {
+        const va = getVal(a);
+        const vb = getVal(b);
+        if (typeof va === 'number' && typeof vb === 'number') return (va - vb) * dir;
+        return String(va).localeCompare(String(vb)) * dir;
+    });
+}
+
+function initInventoryUI() {
+    const search = document.getElementById('inventorySearch');
+    const category = document.getElementById('inventoryCategory');
+    const stock = document.getElementById('inventoryStock');
+    const chipRenta = document.getElementById('chipRenta');
+    const chipVenta = document.getElementById('chipVenta');
+    const btnClear = document.getElementById('inventoryClear');
+
+    // debounce en el buscador
+    let t = null;
+    search.addEventListener('input', () => { clearTimeout(t); t = setTimeout(filtrarYMostrar, 200); });
+    category.addEventListener('change', filtrarYMostrar);
+    stock.addEventListener('change', filtrarYMostrar);
+    chipRenta.addEventListener('click', () => { chipRenta.classList.toggle('active'); filtrarYMostrar(); });
+    chipVenta.addEventListener('click', () => { chipVenta.classList.toggle('active'); filtrarYMostrar(); });
+
+    btnClear?.addEventListener('click', () => {
+        search.value = '';
+        category.value = '__all__';
+        stock.value = '__all__';
+        chipRenta.classList.add('active');
+        chipVenta.classList.add('active');
+        SORT_STATE = { key: 'categoria', dir: 'asc' };
+        updateSortIndicators();
+        filtrarYMostrar();
+    });
+
+    // ordenar al hacer clic en encabezados
+    document.querySelectorAll('#inventoryTable thead th').forEach(th => {
+        const span = document.createElement('span');
+        span.className = 'sort-indicator';
+        th.appendChild(span);
+        th.addEventListener('click', () => toggleSort(th.dataset.sort));
+    });
+    updateSortIndicators();
+}
+
+async function loadInventory() {
+    try {
+        const response = await fetch('/api/inventario/all', {
+            headers: getAuthHeaders()
+        });
+        if (!response.ok) {
+            const err = await response.json().catch(() => ({}));
+            throw new Error(err.error || `HTTP ${response.status}`);
+        }
+        const data = await response.json();
+        const arr = Array.isArray(data) ? data : [];
+        INVENTORY_CACHE = arr;
+        poblarCategorias(INVENTORY_CACHE);
+        // Mejorar UI de selects después de poblar categorías/filtros
+        initCustomSelects();
+        initInventoryUI();
+        filtrarYMostrar();
+    } catch (error) {
+        console.error('Error al obtener los productos:', error);
+    }
+}
+
+// Inicializar aplicación - siempre mostrar login primero
+(function initApp() {
+    // Forzar estado inicial: solo login visible
+    loginScreen.classList.remove('hidden');
+    inventoryScreen.classList.add('hidden');
+    wolfImage.classList.add('hidden');
+    
+    // Solo restaurar sesión si hay token válido
+    const token = getToken();
+    const userInfoStr = localStorage.getItem('userInfo');
+    if (token && userInfoStr) {
+        try {
+            const userInfo = JSON.parse(userInfoStr);
+            // Cambiar a pantalla de inventario
+            loginScreen.style.display = 'none';
+            loginScreen.classList.add('hidden');
+            inventoryScreen.style.display = 'block';
+            inventoryScreen.classList.remove('hidden');
+            wolfImage.classList.remove('hidden');
+            toggleWolfImage();
+            mostrarInfoUsuario(userInfo);
+            loadInventory();
+        } catch (_) {
+            localStorage.removeItem('token');
+            localStorage.removeItem('userInfo');
+            // Mantener en login si hay error
+            loginScreen.classList.remove('hidden');
+            inventoryScreen.classList.add('hidden');
+            wolfImage.classList.add('hidden');
+        }
+    }
+})();
+
+// ---------- Escáner de cámara (html5-qrcode) ----------
+function abrirScanner() {
+    if (!window.Html5Qrcode) {
+        alert('Biblioteca de escaneo no cargada. Verifica tu conexión.');
+        return;
+    }
+    scannerModal.classList.add('show');
+
+    const config = { fps: 10, qrbox: 250 }; // qrbox también sirve para códigos 1D con buena luz
+    html5QrCode = new Html5Qrcode('scanner');
+    html5QrCode.start({ facingMode: 'environment' }, config, (decodedText) => {
+        if (inputCodigoActivo) {
+            inputCodigoActivo.value = decodedText;
+            inputCodigoActivo.dispatchEvent(new Event('change'));
+        }
+        cerrarScanner();
+    }).catch((err) => {
+        console.error('No se pudo iniciar la cámara:', err);
+    });
+}
+
+function cerrarScanner() {
+    if (html5QrCode) {
+        html5QrCode.stop().then(() => {
+            html5QrCode.clear();
+            html5QrCode = null;
+        }).catch((err) => console.warn('Error al detener cámara', err));
+    }
+    scannerModal.classList.remove('show');
+}
+
+cerrarScannerBtn.addEventListener('click', cerrarScanner);
+
+// Función para manejar el inicio de sesión
+async function handleLogin(username, password) {
+    try {
+        const response = await fetch('/api/auth/login', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({ username, password })
+        });
+
+        if (response.ok) {
+            const data = await response.json();
+            
+            // Guardar token y datos del usuario
+            localStorage.setItem('token', data.token);
+            localStorage.setItem('userInfo', JSON.stringify({
+                username: data.usuario.username,
+                nombre_completo: data.usuario.nombre_completo,
+                rol: data.usuario.rol
+            }));
+
+            // Mostrar pantalla de inventario
+            loginScreen.style.display = 'none';
+            loginScreen.classList.add('hidden');
+            inventoryScreen.style.display = 'block';
+            inventoryScreen.classList.remove('hidden');
+            wolfImage.classList.remove('hidden');
+            toggleWolfImage();
+
+            // Mostrar información del usuario logueado y cargar inventario
+            mostrarInfoUsuario(data.usuario);
+            await loadInventory();
+        } else {
+            const errorData = await response.json();
+            alert(`Error de inicio de sesión: ${errorData.error}`); // CAMBIO AQUÍ: de errorData.mensaje a errorData.error
+        }
+    } catch (error) {
+        console.error('Error:', error);
+        alert('Error de conexión. Intenta de nuevo.');
+    }
+}
+
+// Función para mostrar información del usuario
+function mostrarInfoUsuario(user) {
+    // Crear o actualizar elemento para mostrar info del usuario
+    let userInfoElement = document.getElementById('user-info');
+    if (!userInfoElement) {
+        userInfoElement = document.createElement('div');
+        userInfoElement.id = 'user-info';
+        userInfoElement.className = 'user-info';
+        inventoryScreen.insertBefore(userInfoElement, inventoryScreen.firstChild);
+    }
+    
+    userInfoElement.innerHTML = `
+        <div class="user-details">
+            <span class="user-name">${user.nombre_completo}</span>
+            <span class="user-role">(${user.rol})</span>
+        </div>
+        <button id="logout-btn" class="btn btn-secondary">Cerrar Sesión</button>
+    `;
+
+    // Agregar evento para cerrar sesión
+    document.getElementById('logout-btn').addEventListener('click', cerrarSesion);
+}
+
+// Función para cerrar sesión
+function cerrarSesion() {
+    localStorage.removeItem('token');
+    localStorage.removeItem('userInfo');
+    
+    // Volver a la pantalla de login
+    inventoryScreen.style.display = 'none';
+    inventoryScreen.classList.add('hidden');
+    loginScreen.style.display = 'block';
+    loginScreen.classList.remove('hidden');
+    wolfImage.classList.add('hidden');
+    
+    // Limpiar formularios
+    loginForm.reset();
+    
+    // Remover info del usuario
+    const userInfoElement = document.getElementById('user-info');
+    if (userInfoElement) {
+        userInfoElement.remove();
+    }
+}

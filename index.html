@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gestión de Inventario</title>
+    <link rel="stylesheet" href="style.css">
+   
+</head>
+<body>
+    <div id="login-screen" style="display: block;">
+        <div class="login-container">
+            <div class="login-header">
+                <img src="imagenes/LOGO_ANDAMIOS_02.png" alt="Logo Andamios Torres" class="login-logo">
+                <h1 class="login-title">Andamios Torres</h1>
+                <p class="login-subtitle">Control de Inventario</p>
+            </div>
+            
+            <form id="login-form" class="login-form">
+                <div class="form-group">
+                    <label for="username" class="form-label">Usuario</label>
+                    <input type="text" id="username" class="form-input" placeholder="Ingresa tu usuario" required>
+                </div>
+                <div class="form-group">
+                    <label for="password" class="form-label">Contraseña</label>
+                    <input type="password" id="password" class="form-input" placeholder="Ingresa tu contraseña" required>
+                </div>
+                <button type="submit" class="login-btn">
+                    <span>Iniciar Sesión</span>
+                    <svg class="login-btn-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/>
+                        <polyline points="10,17 15,12 10,7"/>
+                        <line x1="15" y1="12" x2="3" y2="12"/>
+                    </svg>
+                </button>
+                <p id="login-error" class="status-message"></p>
+        </form>
+    </div>
+</div>
+
+<div id="inventory-screen" class="hidden" style="display: none;">
+    <div class="container">
+        <!-- Header con logo y título (appbar estilo Monday) -->
+        <div class="inventory-header appbar">
+            <div id="main-logo">
+                <img src="imagenes/LOGO_ANDAMIOS_02.png" alt="Andamios Torres" class="main-logo-img">
+            </div>
+            <div class="appbar-titles">
+                <h1 class="card-title">Control de Stock</h1>
+                <div class="appbar-subtitle">Gestión en tiempo real de inventario (venta y renta)</div>
+            </div>
+            <div class="appbar-actions">
+                <a href="dashboard.html" class="btn btn-secondary btn-small">Dashboard</a>
+            </div>
+        </div>
+            
+            <!-- User menu y controles -->
+            <div class="header-controls">
+                <button id="menu-toggle" class="menu-btn" aria-label="Abrir menú">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <line x1="3" y1="6" x2="21" y2="6"></line>
+                        <line x1="3" y1="12" x2="21" y2="12"></line>
+                        <line x1="3" y1="18" x2="21" y2="18"></line>
+                    </svg>
+                </button>
+            </div>
+
+            <!-- Mode switch -->
+            <div class="mode-switch">
+                <button id="btn_modo_simple" type="button" class="btn btn-secondary">Modo simple</button>
+                <button id="btn_modo_multiple" type="button" class="btn btn-secondary">Modo múltiple</button>
+            </div>
+
+        <!-- Sección: Modo simple (un solo material) -->
+        <div id="single-section">
+            <div class="input-group">
+                <label for="codigo_barras">Código de Barras</label>
+                <div class="hstack">
+                    <input type="text" id="codigo_barras" placeholder="Escribe o escanea el código" autofocus>
+                    <button id="btn_scan_single" type="button" class="btn btn-secondary" aria-label="Escanear">
+                        <img src="imagenes/Qr.png" alt="Escanear" class="icon-qr">
+                    </button>
+                </div>
+            </div>
+
+            <div id="info_producto" class="product-info-card">
+                <p class="placeholder">Escanea un código para ver los detalles del producto.</p>
+            </div>
+
+            <div class="input-group">
+                <label for="cantidad">Cantidad</label>
+                <input type="number" id="cantidad" min="0.01" step="0.01" placeholder="Cantidad">
+            </div>
+            
+            <div class="input-group">
+                <label for="tipo_material">Tipo de Material</label>
+                <select id="tipo_material" class="form-select">
+                    <option value="" selected disabled hidden>Selecciona tipo de material</option>
+                    <option value="venta">Para Venta</option>
+                    <option value="renta">Para Renta</option>
+                </select>
+            </div>
+            
+            <div class="button-group">
+                <button id="btn_entrada" class="btn btn-primary">Registrar Entrada</button>
+                <button id="btn_salida" class="btn btn-secondary">Registrar Salida</button>
+            </div>
+        </div>
+
+        <!-- Sección: Modo múltiple (varios materiales) -->
+        <div id="multi-section" class="hidden">
+            <div class="input-group">
+                <button id="agregar-material" type="button">+ Agregar material</button>
+            </div>
+
+            <form id="movimientos-form" class="panel">
+                <div id="materiales-lista"></div>
+                <div class="button-group">
+                    <button type="submit" class="btn btn-primary">Registrar movimientos</button>
+                </div>
+            </form>
+        </div>
+
+        <p id="mensaje_estado" class="status-message"></p>
+
+        <!-- Escáner (cámara) -->
+        <div id="scanner-modal" class="modal">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <strong>Escanear código</strong>
+                    <button id="cerrar-scanner" type="button" class="btn btn-secondary modal-close">Cerrar</button>
+                </div>
+                <div id="scanner" class="scanner-box"></div>
+            </div>
+        </div>
+
+        <!-- Tabla de inventario (resumen) -->
+        <div style="margin-top: 24px;">
+            <h2 style="margin: 0 0 8px 0;">Inventario</h2>
+
+            <!-- Toolbar de filtros (estilo Monday) -->
+            <div class="inventory-toolbar board-toolbar">
+                <input id="inventorySearch" type="text" placeholder="Buscar equipos..." />
+                <select id="inventoryCategory">
+                    <option value="__all__">Todas las Categorías</option>
+                    <option value="Andamio marco y cruceta">Andamio marco y cruceta</option>
+                    <option value="Andamio multidireccional">Andamio multidireccional</option>
+                    <option value="Plataformas">Plataformas</option>
+                    <option value="Escaleras">Escaleras</option>
+                    <option value="Accesorios">Accesorios</option>
+                    <option value="Templetes">Templetes</option>
+                </select>
+                <select id="inventoryStock">
+                    <option value="__all__">Todos los Stocks</option>
+                    <option value="con">Con stock</option>
+                    <option value="sin">Sin stock</option>
+                </select>
+                <div class="toolbar-actions">
+                    <button id="inventoryMoreFilters" type="button" class="btn btn-secondary">Más Filtros</button>
+                    <button id="inventoryClear" type="button" class="btn btn-ghost">Limpiar</button>
+                </div>
+            </div>
+
+            <div class="chips-toolbar">
+                <button id="chipRenta" type="button" class="chip chip-renta active">Para Renta</button>
+                <button id="chipVenta" type="button" class="chip chip-venta active">Para Venta</button>
+            </div>
+
+            <div class="table-container">
+            <table id="inventoryTable" class="table table-sticky">
+                <thead>
+                    <tr>
+                        <th data-sort="codigo">Código</th>
+                        <th data-sort="descripcion">Descripción</th>
+                        <th data-sort="categoria">Categoría</th>
+                        <th data-sort="stock">Stock</th>
+                        <th data-sort="tipo">Tipo</th>
+                    </tr>
+                </thead>
+                <tbody></tbody>
+            </table>
+            </div>
+            <div id="inventoryCount" class="inventory-count"></div>
+        </div>
+    </div>
+
+    <!-- Imagen del lobo solo en la pantalla de inventario -->
+    <div id="wolf-image" class="hidden">
+        <img src="imagenes/LOBO.png" alt="Lobo" class="wolf-img">
+    </div>
+
+    <!-- Backdrop y drawer lateral derecho -->
+    <div id="menu-backdrop"></div>
+    <aside id="side-drawer" aria-hidden="true">
+      <div class="drawer-header">
+        <strong>Menú</strong>
+        <button id="drawer-close" aria-label="Cerrar">×</button>
+      </div>
+      <div class="drawer-content">
+        <div class="drawer-user">
+          <div class="drawer-name" id="drawer-username">Usuario</div>
+          <div class="drawer-role" id="drawer-role">(rol)</div>
+        </div>
+        <button id="logout-btn-drawer" class="btn btn-secondary">Cerrar Sesión</button>
+      </div>
+    </aside>
+
+    <script src="https://unpkg.com/html5-qrcode"></script>
+    <script src="script.js?v=2"></script>
+    <script>
+
+      (function(){
+        const toggle = document.getElementById('menu-toggle');
+        const drawer = document.getElementById('side-drawer');
+        const backdrop = document.getElementById('menu-backdrop');
+        const closeBtn = document.getElementById('drawer-close');
+        // Estado accesible inicial: oculto e inerte
+        drawer.setAttribute('aria-hidden','true');
+        drawer.setAttribute('inert','');
+        const openDrawer = ()=>{
+          // habilitar foco/lectores
+          drawer.removeAttribute('inert');
+          drawer.setAttribute('aria-hidden','false');
+          drawer.classList.add('open');
+          backdrop.classList.add('show');
+          // mover foco al botón de cerrar
+          closeBtn?.focus();
+        };
+        const closeDrawer = ()=>{
+          // si el foco está dentro, sacarlo y devolverlo al toggler
+          const active = document.activeElement;
+          if (active && drawer.contains(active)) {
+            try { active.blur(); } catch(e){}
+            toggle?.focus();
+          }
+          drawer.classList.remove('open');
+          backdrop.classList.remove('show');
+          drawer.setAttribute('aria-hidden','true');
+          drawer.setAttribute('inert','');
+        };
+        // Estado inicial: si el inventario está oculto (login), asegurar drawer cerrado
+        const inv = document.getElementById('inventory-screen');
+        if (inv?.classList.contains('hidden')) { closeDrawer(); }
+        toggle?.addEventListener('click', openDrawer);
+        closeBtn?.addEventListener('click', closeDrawer);
+        closeBtn?.addEventListener('touchstart', (e)=>{ e.preventDefault(); closeDrawer(); }, { passive:false });
+        backdrop?.addEventListener('click', closeDrawer);
+        backdrop?.addEventListener('touchstart', (e)=>{ e.preventDefault(); closeDrawer(); }, { passive:false });
+        // Cerrar con Escape
+        document.addEventListener('keydown', (e)=>{ if (e.key === 'Escape' && drawer.classList.contains('open')) closeDrawer(); });
+        // Poblar datos de usuario
+        try {
+          const u = JSON.parse(localStorage.getItem('userInfo')||'null');
+          if (u) {
+            document.getElementById('drawer-username').textContent = u.nombre_completo || u.username || '';
+            document.getElementById('drawer-role').textContent = '('+(u.rol||'')+')';
+          }
+        } catch(e){}
+        // Logout desde el drawer
+        document.getElementById('logout-btn-drawer')?.addEventListener('click', function(){
+          if (typeof cerrarSesion === 'function') { cerrarSesion(); }
+          closeDrawer();
+        });
+      })();
+
+      // Function to load dashboard.css dynamically
+      function loadDashboardCSS() {
+        const link = document.createElement('link');
+        link.rel = 'stylesheet';
+        link.href = 'dashboard.css';
+        document.head.appendChild(link);
+      }
+
+    </script>
+</body>
+</html>
