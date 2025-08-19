@@ -376,9 +376,20 @@ inputCodigoSingle?.addEventListener('change', async () => {
         const response = await fetch(`/api/inventario/${tipo}/${encodeURIComponent(codigoBarras)}`, { headers: getAuthHeaders() });
         if (response.ok) {
             const data = await response.json();
+            // Tarjeta visual del producto
+            const foto = data.foto || 'imagenes/User.png';
+            const estado = calcularEstadoStock(Number(data.stock || 0));
             infoProductoDiv.innerHTML = `
-                <p><strong>Descripción:</strong> ${data.descripcion ?? ''}</p>
-                <p><strong>Stock Actual:</strong> ${data.stock ?? 0}</p>
+                <div class="product-info-card">
+                    <img src="${foto}" alt="Producto" onerror="this.src='imagenes/User.png'"/>
+                    <div>
+                        <div style="font-weight:600; margin-bottom:4px;">${data.descripcion ?? ''}</div>
+                        <div class="hstack" style="gap:10px;">
+                          <span class="pill-state ${estado.clase}">${estado.icono} ${estado.texto}</span>
+                          <span><strong>Stock:</strong> ${data.stock ?? 0}</span>
+                        </div>
+                    </div>
+                </div>
             `;
         } else {
             infoProductoDiv.innerHTML = '<p class="placeholder">Producto no encontrado</p>';
@@ -420,6 +431,9 @@ async function actualizarStockSingle(operacion) {
                 <p>${descripcionHTML}</p>
                 <p><strong>Stock Actual:</strong> ${data.nuevoStock}</p>
             `;
+            mostrarToastCheck('Movimiento registrado');
+            // recargar inventario en segundo plano
+            try { loadInventory(); } catch(_){}
         } else {
             mensajeEstado.textContent = data.mensaje || 'Error en la operación';
         }
@@ -592,11 +606,14 @@ function displayProducts(products) {
         const stockBadge = stock > 0
             ? `<span class="badge badge-success">${stock}</span>`
             : `<span class="badge badge-error">0</span>`;
+        const estado = calcularEstadoStock(stock);
+        const pill = `<span class="pill-state ${estado.clase}">${estado.icono} ${estado.texto}</span>`;
         const desc = (product.descripcion || '').replace(/"/g, '&quot;');
         row.innerHTML = `
             <td data-label="Código">${product.codigo_barras}</td>
             <td data-label="Descripción" title="${desc}" style="max-width: 420px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${product.descripcion}</td>
             <td data-label="Categoría">${categoria}</td>
+            <td data-label="Estado">${pill}</td>
             <td data-label="Stock">${stockBadge}</td>
             <td data-label="Tipo">${product.tipo}</td>
         `;
@@ -609,6 +626,8 @@ function displayProducts(products) {
 
     const count = document.getElementById('inventoryCount');
     count.textContent = `${products.length} resultados`;
+    // actualizar donut
+    try { updateInventoryDonut(products); } catch(_){ }
 }
 
 // Ejemplo de uso (reemplaza con tu obtención de datos real)
@@ -693,6 +712,11 @@ function sortProducts(arr) {
         if (key === 'descripcion') return p.descripcion || '';
         if (key === 'codigo') return p.codigo_barras || '';
         if (key === 'tipo') return p.tipo || '';
+        if (key === 'estado') {
+            // Con stock (2) > Bajo stock (1) > Sin stock (0)
+            const s = Number(p.stock || 0);
+            return s <= 0 ? 0 : (s <= 5 ? 1 : 2);
+        }
         if (key === 'stock') return Number(p.stock || 0);
         return '';
     };
@@ -761,6 +785,48 @@ async function loadInventory() {
     } catch (error) {
         console.error('Error al obtener los productos:', error);
     }
+}
+
+// ===== Estado de stock
+function calcularEstadoStock(stock) {
+    if (stock <= 0) return { clase: 'pill-red', texto: 'Sin stock', icono: '🔴' };
+    if (stock <= 5) return { clase: 'pill-yellow', texto: 'Bajo stock', icono: '🟡' };
+    return { clase: 'pill-green', texto: 'Con stock', icono: '🟢' };
+}
+
+// ===== Donut Chart (Chart.js)
+let INVENTORY_DONUT = null;
+function updateInventoryDonut(products) {
+    const el = document.getElementById('inventoryDonut');
+    if (!el || !window.Chart) return;
+    const venta = products.filter(p => p.tipo === 'venta').length;
+    const renta = products.filter(p => p.tipo === 'renta').length;
+    const data = {
+        labels: ['Venta', 'Renta'],
+        datasets: [{
+            data: [venta, renta],
+            backgroundColor: ['#60a5fa', '#34d399'],
+            borderWidth: 0,
+        }]
+    };
+    if (!INVENTORY_DONUT) {
+        INVENTORY_DONUT = new Chart(el, { type: 'doughnut', data, options: { plugins:{legend:{position:'bottom'}}, cutout: '68%'} });
+    } else {
+        INVENTORY_DONUT.data = data;
+        INVENTORY_DONUT.update();
+    }
+}
+
+// ===== Toast de check
+function mostrarToastCheck(texto='Operación exitosa') {
+    const d = document.createElement('div');
+    d.className = 'check-toast';
+    d.textContent = `✅ ${texto}`;
+    document.body.appendChild(d);
+    setTimeout(() => {
+        d.style.animation = 'toast-out 400ms ease forwards';
+        setTimeout(() => d.remove(), 380);
+    }, 1400);
 }
 
 // Inicializar aplicación - siempre mostrar login primero

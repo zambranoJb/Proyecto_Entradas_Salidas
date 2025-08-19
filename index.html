@@ -5,7 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Gestión de Inventario</title>
     <link rel="stylesheet" href="style.css">
-   
+    <!-- Google Fonts: Inter (texto) y Poppins (títulos) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700&display=swap" rel="stylesheet">
 </head>
 <body>
     <div id="login-screen" style="display: block;">
@@ -173,6 +176,7 @@
                         <th data-sort="codigo">Código</th>
                         <th data-sort="descripcion">Descripción</th>
                         <th data-sort="categoria">Categoría</th>
+                        <th data-sort="estado">Estado</th>
                         <th data-sort="stock">Stock</th>
                         <th data-sort="tipo">Tipo</th>
                     </tr>
@@ -181,6 +185,10 @@
             </table>
             </div>
             <div id="inventoryCount" class="inventory-count"></div>
+            <div class="panel" style="margin-top:16px">
+              <h3 style="margin-bottom:12px">Distribución por tipo</h3>
+              <canvas id="inventoryDonut" width="300" height="300" aria-label="Distribución inventario" role="img"></canvas>
+            </div>
         </div>
     </div>
 
@@ -190,22 +198,25 @@
     </div>
 
     <!-- Backdrop y drawer lateral derecho -->
-    <div id="menu-backdrop"></div>
-    <aside id="side-drawer" aria-hidden="true">
+    <div id="menu-backdrop" class="drawer-overlay" aria-hidden="true"></div>
+    <aside id="side-drawer" class="drawer" aria-hidden="true">
       <div class="drawer-header">
         <strong>Menú</strong>
         <button id="drawer-close" aria-label="Cerrar">×</button>
       </div>
       <div class="drawer-content">
-        <div class="drawer-user">
-          <div class="drawer-name" id="drawer-username">Usuario</div>
-          <div class="drawer-role" id="drawer-role">(rol)</div>
+        <div id="user-info" class="user-info">
+            <div class="user-details">
+                <span class="user-name" id="drawer-username">Administrador del Sistema</span>
+                <span class="user-role" id="drawer-role">(admin)</span>
+            </div>
+            <button id="logout-btn" class="btn btn-secondary">Cerrar Sesión</button>
         </div>
-        <button id="logout-btn-drawer" class="btn btn-secondary">Cerrar Sesión</button>
       </div>
     </aside>
 
     <script src="https://unpkg.com/html5-qrcode"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
     <script src="script.js?v=2"></script>
     <script>
 
@@ -256,8 +267,9 @@
             document.getElementById('drawer-role').textContent = '('+(u.rol||'')+')';
           }
         } catch(e){}
-        // Logout desde el drawer
-        document.getElementById('logout-btn-drawer')?.addEventListener('click', function(){
+        // Logout desde el drawer (compatibilidad con ids antiguos y nuevos)
+        const logoutBtn = document.getElementById('logout-btn') || document.getElementById('logout-btn-drawer');
+        logoutBtn?.addEventListener('click', function(){
           if (typeof cerrarSesion === 'function') { cerrarSesion(); }
           closeDrawer();
         });
