@@ -375,6 +375,10 @@
 
         const allPanels = Array.from(document.querySelectorAll('#panel-inventory, #panel-movements, #panel-alerts, .panel-charts'));
 
+        // Conjuntos de botones para resaltar activo
+        const overviewBtns = Array.from(document.querySelectorAll('.overview-actions [data-target]'));
+        const drawerBtns = [invBtn, movBtn, alertBtn, chartsBtn].filter(Boolean);
+
         function showOnlyPanels(key){
           // ocultar todos
           allPanels.forEach(el => el?.classList.add('hidden'));
@@ -390,6 +394,11 @@
           // mostrar/ocultar toolbar según selección
           const toolbar = document.getElementById('panel-toolbar');
           if (toolbar) toolbar.classList.toggle('hidden', key !== 'inventory');
+
+          // marcar activo en botones de navegación
+          [...overviewBtns, ...drawerBtns].forEach(b => b.classList.remove('active'));
+          overviewBtns.forEach(b => { if (b.dataset.target === key) b.classList.add('active'); });
+          drawerBtns.forEach(b => { if (b.dataset.target === key) b.classList.add('active'); });
 
           // cerrar drawer y forzar resize para gráficas
           closeDrawer();

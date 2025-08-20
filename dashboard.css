@@ -2,7 +2,7 @@
 :root{
   --brand-blue: #1B3C5E;
   --brand-red: #DA3347;
-  --surface: #ffffff;
+  --surface: #f8fafc; /* fondo claro para tarjetas */
   --surface-2: #f8fafc;
   --text: #1f2937;
   --muted: #6b7280;
@@ -18,25 +18,98 @@
   --page-x: 16px; /* Padding lateral consistente en toda la página */
 }
 
-/* Encabezado con efecto glass y acento de marca */
-.dash-brand{display:flex; align-items:center; gap:12px}
-.brand-logo{height:44px; width:auto; filter: drop-shadow(0 4px 10px rgba(0,0,0,.15)); border-radius: 6px; background: rgba(255,255,255,.65)}
+/* Fondo del dashboard (sólo se carga en dashboard.html) */
+html, body { min-height: 100%; }
+body{
+  background: linear-gradient(135deg, #0d1b2a, #1b263b, #415a77);
+  background-attachment: fixed;
+  font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+  color: #a1a5ab; /* gris elegante para texto */
+}
+
+/* (limpiado) header glass antiguo eliminado para evitar duplicidad */
+
+/* Encabezado principal - Degradado "hero" (compacto) */
+.dash-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 16px; /* compacto */
+  background: linear-gradient(135deg, rgba(0, 0, 0, 0.3), #6b7280);  border-bottom: none;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.18);
+  position: sticky; /* fijo arriba */
+  top: 0;
+  z-index: 1000;
+  border-radius: 0 0 16px 16px; /* mantener redondeo inferior */
+}
+
+/* Marca */
+.dash-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.brand-logo {
+  height: 44px;
+  width: auto;
+  border-radius: 6px;
+  background: rgba(255,255,255,.65);
+  filter: drop-shadow(0 4px 10px rgba(0,0,0,.15));
+}
+
 .dash-brand h1 {
   margin: 0;
-  font-size: 1.4rem;
-  background: linear-gradient(135deg, var(--brand-blue), var(--brand-red));
-  -webkit-background-clip: text; background-clip: text; color: transparent;
+  font-size: 1.2rem; /* compacto */
+  color: #fff; /* texto sólido sobre degradado */
+  font-weight: 700;
+  letter-spacing: .2px;
+  background: none;
+  -webkit-background-clip: initial; background-clip: initial;
 }
-.dash-nav{display:flex; gap:8px}
-#dash-menu-toggle{
-  width:42px; height:42px; border-radius:10px; margin-left: 8px;
-  background:#ffffffcc; border:1px solid #e5e7eb;
-  display:flex; align-items:center; justify-content:center;
-  cursor:pointer; backdrop-filter: blur(4px);
+
+/* Navegación y usuario */
+.dash-nav {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.dash-user {
+  color: #fff;
+  font-weight: 600;
+  padding: 6px 14px;
+  border-radius: 10px;
+  background: rgba(255,255,255,.18);
+  border: 1px solid rgba(255,255,255,.22);
+  box-shadow: none;
+  font-size: 0.9rem;
+}
+
+/* Botón menú hamburguesa */
+#dash-menu-toggle {
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  margin-left: 8px;
+  background: rgba(255,255,255,.16);
+  border: 1px solid rgba(255,255,255,.22);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
   box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+  transition: all 0.25s ease;
 }
-#dash-menu-toggle svg{width:22px; height:22px; color:#1B3C5E}
-.dash-user{color: var(--surface); font-weight:600; padding: 6px 10px; border-radius: 10px; background: linear-gradient(135deg, rgba(27,60,94,.9), rgba(218,51,71,.9)); box-shadow: var(--shadow-sm)}
+#dash-menu-toggle:hover {
+  transform: translateY(-1px) scale(1.03);
+  background: rgba(255,255,255,.22);
+}
+#dash-menu-toggle svg {
+  width: 22px;
+  height: 22px;
+  color: #fff;
+}
 
 /* Contenido principal con máximo ancho y respiración */
 .dash-main{padding: 16px var(--page-x); display:flex; flex-direction:column; gap:16px; max-width: var(--content-width); margin: 0 auto; box-sizing: border-box}
@@ -49,7 +122,7 @@
   box-shadow: var(--shadow-md);
 }
 .dash-toolbar .toolbar-row{display:flex; flex-wrap:wrap; gap:10px; align-items:center}
-.dash-toolbar .toolbar-row:first-child{padding: 12px}
+.dash-toolbar .toolbar-row:first-child{padding: 12px; justify-content: space-between}
 .dash-toolbar .toolbar-row:last-child{padding: 0 12px 12px}
 .dash-toolbar input[type="text"],
 .dash-toolbar select{
@@ -59,11 +132,18 @@
   padding: 10px 14px;
   border: 1px solid #cfd6df;
   border-radius: 12px;
-  background: #fff;
+  background: var(--surface);
   color: var(--text);
   font-weight: 500;
   box-shadow: 0 1px 2px rgba(16,24,40,0.06), inset 0 1px 0 rgba(255,255,255,0.6);
   transition: border-color .2s ease, box-shadow .2s ease, transform .12s ease;
+}
+.dash-toolbar #dashboardSearch{
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke='%237c86a2' stroke-width='2'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' d='M21 21l-4.35-4.35M11 19a8 8 0 1 1 0-16 8 8 0 0 1 0 16z'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  background-size: 18px;
+  padding-right: 42px; /* espacio para la lupa */
 }
 .dash-toolbar select{
   appearance:none; -webkit-appearance:none; -moz-appearance:none;
@@ -166,7 +246,7 @@
 @media (max-width: 700px){
   .table thead{display:none}
   .table, .table tbody, .table tr, .table td{display:block; width:100%}
-  .table tr{margin-bottom:12px; border:1px solid var(--border); border-radius:12px; background:#fff; box-shadow: var(--shadow-sm); overflow:hidden}
+  .table tr{margin-bottom:12px; border:1px solid var(--border); border-radius:12px; background: var(--surface); box-shadow: var(--shadow-sm); overflow:hidden}
   .table td{border:none; border-bottom:1px solid #f1f5f9; padding:10px 12px; display:grid; grid-template-columns: 120px 1fr; gap:10px; align-items:center}
   .table td:last-child{border-bottom:none}
 
@@ -201,7 +281,7 @@
   border: 1px solid var(--border); 
   border-radius: 16px; 
   padding: 12px; 
-  background: #fff; 
+  background: var(--surface); 
   box-shadow: var(--shadow-md);
   /* Estilos adicionales para un aspecto de tarjeta más pronunciado */
   transition: transform 0.3s ease, box-shadow 0.3s ease;
@@ -244,7 +324,7 @@
 .kpi{
   text-align: center;
   border: 1px solid transparent;
-  background: linear-gradient(#ffffff,#ffffff) padding-box,
+  background: linear-gradient(var(--surface), var(--surface)) padding-box,
               linear-gradient(135deg, var(--brand-blue), var(--brand-red)) border-box;
   box-shadow: 0 8px 20px rgba(27,60,94,0.08);
 }
@@ -255,12 +335,30 @@
   font-size: 2rem;
   font-weight: 800;
   line-height: 1.2;
-  background: linear-gradient(135deg, var(--brand-blue), var(--brand-red));
+  background: #1a365d;
   -webkit-background-clip: text; background-clip: text; color: transparent;
 }
 
 /* Center standalone dashboard sections and full-width cards */
 .overview-actions, .home-board, #panel-movements { max-width: var(--content-width); width: 100%; margin: 0 auto; } .dash-main .card { max-width: 100%; width: 100%; }
+
+/* Home board estilo moderno (similar a Monday) */
+.home-board.card{ padding: 14px; }
+.home-board{ display:grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+.home-board .section{ background: var(--surface); border:1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow-md); padding: 12px; display:flex; flex-direction:column; gap:10px }
+.home-board .section h2{ margin:0; font-size: 1rem; display:flex; align-items:center; gap:8px; color:#111827 }
+.dot{ width:10px; height:10px; border-radius:999px; display:inline-block; box-shadow: 0 0 0 3px rgba(0,0,0,0.04) inset }
+.dot-blue{ background:#2563EB }
+.dot-orange{ background:#F59E0B }
+.dot-pink{ background:#DB2777 }
+
+/* Resaltar botones activos en navegación contextual */
+.overview-actions .btn.active,
+#dash-side-drawer .btn.active{
+  border-color: var(--brand-blue);
+  box-shadow: 0 0 0 3px rgba(27,60,94,.18), 0 4px 12px rgba(0,0,0,0.08);
+  transform: translateY(-1px);
+}
 
 /* Scanner modal reutiliza estilos globales del proyecto */
 
@@ -288,4 +386,52 @@
 #panel-movements .panel-body.table-container {
   max-height: 320px;
   overflow: auto;
+}
+
+/* Sticky glass header */
+.sticky-glass-header {
+  position: sticky;
+  top: 0;
+  background: linear-gradient(180deg, #1B3C5E 10%, rgba(0, 0, 0, 0.3) 60%, #1B3C5E 100%);
+  padding: 12px;
+  border-bottom: 1px solid #eef1f5;
+  z-index: 1000;
+}
+
+/* Modern home board styling with colored dots */
+.home-board .section h2 {
+  margin: 0;
+  font-size: 1rem;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #111827;
+}
+
+.home-board .section h2 .dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  display: inline-block;
+  box-shadow: 0 0 0 3px rgba(0, 0, 0, 0.04) inset;
+}
+
+.home-board .section h2 .dot-blue {
+  background: #2563EB;
+}
+
+.home-board .section h2 .dot-orange {
+  background: #F59E0B;
+}
+
+.home-board .section h2 .dot-pink {
+  background: #DB2777;
+}
+
+/* Active state styles for navigation buttons */
+.overview-actions .btn.active,
+#dash-side-drawer .btn.active {
+  border-color: var(--brand-blue);
+  box-shadow: 0 0 0 3px rgba(27, 60, 94, 0.18), 0 4px 12px rgba(0, 0, 0, 0.08);
+  transform: translateY(-1px);
 }

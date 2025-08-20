@@ -34,6 +34,11 @@ const elMovTableBody = document.querySelector('#recentMovementsTable tbody');
 const elAlertsList = document.getElementById('alertsList');
 const elCount = document.getElementById('dashboardCount');
 
+// Board section refs (opcionales)
+const elBoardAlertsTbody = document.getElementById('board-alerts-tbody');
+const elBoardMovementsTbody = document.getElementById('board-movements-tbody');
+const elBoardTopUsedTbody = document.getElementById('board-topused-tbody');
+
 // KPIs
 const kpiEntradasHoy = document.getElementById('kpiEntradasHoy');
 const kpiSalidasHoy = document.getElementById('kpiSalidasHoy');
@@ -197,6 +202,22 @@ async function loadRecentMovements() {
   // Nuevas gráficas basadas en historial de movimientos
   updateTopUsedChart();
   updateDailyMovesChart();
+
+  // Rellenar tablero de "Movimientos recientes" si existe
+  if (elBoardMovementsTbody) {
+    elBoardMovementsTbody.innerHTML = '';
+    MOVEMENTS.slice(0, 20).forEach(m => {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td>${m.fecha_transaccion || m.fecha || ''}</td>
+        <td>${m.nombre_usuario || m.username || ''}</td>
+        <td>${m.operacion || ''}</td>
+        <td>${m.codigo_barras || ''}</td>
+        <td>${Math.abs(Number(m.cantidad_cambiada||m.cantidad||0))}</td>
+      `;
+      elBoardMovementsTbody.appendChild(tr);
+    });
+  }
 }
 
 async function loadAlerts() {
@@ -212,6 +233,7 @@ async function loadAlerts() {
   elAlertsList.innerHTML = '';
   if (ALERTS.length === 0) {
     elAlertsList.innerHTML = '<div class="muted">No hay alertas activas.</div>';
+    if (elBoardAlertsTbody) elBoardAlertsTbody.innerHTML = '';
     return;
   }
 
@@ -242,6 +264,23 @@ async function loadAlerts() {
     );
     elAlertsList.appendChild(div);
   });
+
+  // Rellenar tablero de "Alertas de stock" si existe
+  if (elBoardAlertsTbody) {
+    elBoardAlertsTbody.innerHTML = '';
+    ALERTS.forEach(a => {
+      const sev = (a.stock_actual <= 0) ? 'Crítico' : ((a.stock_actual <= a.stock_minimo) ? 'Bajo' : 'OK');
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td>${a.codigo_barras || ''}</td>
+        <td>${a.descripcion || a.nombre || ''}</td>
+        <td>${Number(a.stock_actual||0)}</td>
+        <td>${Number(a.stock_minimo||0)}</td>
+        <td>${sev}</td>
+      `;
+      elBoardAlertsTbody.appendChild(tr);
+    });
+  }
 }
 
 function groupStockByCategory() {
@@ -357,9 +396,8 @@ function updateTopUsedChart() {
     const t = new Date(m.fecha_transaccion||m.fecha||m.created_at).getTime();
     if (Number.isNaN(t) || t < from) return;
     if (m.operacion !== 'salida') return;
-    const code = m.codigo_barras;
-    const qty = Math.abs(Number(m.cantidad_cambiada||m.cantidad||0));
-    acc.set(code, (acc.get(code)||0) + qty);
+    const code = m.codigo_barras || 'N/D';
+    acc.set(code, (acc.get(code)||0) + Math.abs(Number(m.cantidad_cambiada||m.cantidad||0)));
   });
   const entries = Array.from(acc.entries()).sort((a,b)=> b[1]-a[1]).slice(0,10);
   const labels = entries.map(e=>e[0]).reverse();
@@ -370,6 +408,17 @@ function updateTopUsedChart() {
     data: { labels, datasets: [{ label: 'Cantidad', data: values, backgroundColor: '#1B3C5E' }] },
     options: { responsive: true, indexAxis: 'y', scales: { x: { beginAtZero: true } } }
   });
+
+  // Rellenar tablero de "Top retirados (30 días)" si existe
+  if (elBoardTopUsedTbody) {
+    elBoardTopUsedTbody.innerHTML = '';
+    // entries ya contiene los top 10 con [codigo, cantidad] en orden descendente
+    entries.forEach(([code, qty]) => {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td>${code}</td><td>${qty}</td>`;
+      elBoardTopUsedTbody.appendChild(tr);
+    });
+  }
 }
 
 function updateTipoChart() {

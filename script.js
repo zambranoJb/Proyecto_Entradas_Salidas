@@ -15,6 +15,7 @@ const inputCantidadSingle = document.getElementById('cantidad');
 const btnEntrada = document.getElementById('btn_entrada');
 const btnSalida = document.getElementById('btn_salida');
 const btnScanSingle = document.getElementById('btn_scan_single');
+let inlineCardSingle = null; // tarjeta compacta bajo el input en modo simple
 // Multi
 const agregarMaterialBtn = document.getElementById('agregar-material');
 const materialesLista = document.getElementById('materiales-lista');
@@ -29,6 +30,9 @@ const scannerModal = document.getElementById('scanner-modal');
 const cerrarScannerBtn = document.getElementById('cerrar-scanner');
 let html5QrCode = null;
 let inputCodigoActivo = null; // input que recibirá el valor escaneado
+
+// Autoincrement para datalists de búsqueda en filas dinámicas
+let AUTOCOMPLETE_SEQ = 0;
 
 // Imagen del lobo
 const wolfImage = document.getElementById('wolf-image');
@@ -316,6 +320,7 @@ document.addEventListener('DOMContentLoaded', () => {
     toggleWolfImage();
     // Inicializar selects personalizados al cargar el DOM
     try { initCustomSelects(); } catch (e) { console.warn('Init custom selects falló', e); }
+    try { initSingleSearchUI(); } catch (e) { console.warn('Init single search falló', e); }
 });
 
 // Ejecutar cuando cambie el tamaño de la ventana
@@ -366,38 +371,56 @@ marcarBotonActivo('simple');
 inputCodigoSingle?.addEventListener('change', async () => {
     const codigoBarras = inputCodigoSingle.value.trim();
     if (!codigoBarras) return;
-    const tipoSelect = document.getElementById('tipo_material')?.value;
-    const tipo = tipoSelect || inferirTipoDesdeCodigo(codigoBarras);
+    const tipoSelEl = document.getElementById('tipo_material');
+    // Completar tipo automáticamente si existe en cache
+    const prodCache = (INVENTORY_CACHE || []).find(p => String(p.codigo_barras) === codigoBarras);
+    if (prodCache && tipoSelEl) {
+        tipoSelEl.value = prodCache.tipo;
+        tipoSelEl.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    const tipoSelect = tipoSelEl?.value;
+    const tipo = tipoSelect || (prodCache && prodCache.tipo) || inferirTipoDesdeCodigo(codigoBarras);
     if (!tipo) {
         infoProductoDiv.innerHTML = '<p class="placeholder">Selecciona el tipo de material</p>';
+        if (inlineCardSingle) { inlineCardSingle.style.display = 'none'; inlineCardSingle.innerHTML = ''; }
         return;
     }
     try {
         const response = await fetch(`/api/inventario/${tipo}/${encodeURIComponent(codigoBarras)}`, { headers: getAuthHeaders() });
         if (response.ok) {
             const data = await response.json();
-            // Tarjeta visual del producto
-            const foto = data.foto || 'imagenes/User.png';
-            const estado = calcularEstadoStock(Number(data.stock || 0));
-            infoProductoDiv.innerHTML = `
-                <div class="product-info-card">
-                    <img src="${foto}" alt="Producto" onerror="this.src='imagenes/User.png'"/>
-                    <div>
-                        <div style="font-weight:600; margin-bottom:4px;">${data.descripcion ?? ''}</div>
-                        <div class="hstack" style="gap:10px;">
-                          <span class="pill-state ${estado.clase}">${estado.icono} ${estado.texto}</span>
-                          <span><strong>Stock:</strong> ${data.stock ?? 0}</span>
-                        </div>
-                    </div>
-                </div>
-            `;
+            // Solo mostrar tarjeta compacta bajo el input
+            if (inlineCardSingle) {
+                renderInlineCard(inlineCardSingle, data);
+            }
+            // Ocultar/limpiar tarjeta grande
+            infoProductoDiv.innerHTML = '';
+            infoProductoDiv.style.display = 'none';
         } else {
-            infoProductoDiv.innerHTML = '<p class="placeholder">Producto no encontrado</p>';
+            infoProductoDiv.innerHTML = '';
+            infoProductoDiv.style.display = 'none';
+            if (inlineCardSingle) { inlineCardSingle.style.display = 'none'; inlineCardSingle.innerHTML = ''; }
         }
     } catch (err) {
         console.error(err);
-        infoProductoDiv.innerHTML = '<p class="placeholder">Error al conectar con el servidor</p>';
+        infoProductoDiv.innerHTML = '';
+        infoProductoDiv.style.display = 'none';
+        if (inlineCardSingle) { inlineCardSingle.style.display = 'none'; inlineCardSingle.innerHTML = ''; }
     }
+});
+
+// Al cambiar el tipo en modo simple, refrescar tarjetas si hay código
+document.getElementById('tipo_material')?.addEventListener('change', async () => {
+    const codigo = inputCodigoSingle?.value?.trim();
+    if (!codigo) return;
+    const tipo = document.getElementById('tipo_material').value;
+    if (!tipo) return;
+    const data = await cargarInfoProducto(tipo, codigo, null, null);
+    // Mostrar solo tarjeta compacta bajo el input
+    if (inlineCardSingle) renderInlineCard(inlineCardSingle, data);
+    // Ocultar/limpiar tarjeta grande
+    infoProductoDiv.innerHTML = '';
+    infoProductoDiv.style.display = 'none';
 });
 
 async function actualizarStockSingle(operacion) {
@@ -461,12 +484,26 @@ function crearElementoFila() {
     const fila = document.createElement('div');
     fila.className = 'material-fila';
 
-    fila.innerHTML = `
+    const dlId = `dl-mat-${++AUTOCOMPLETE_SEQ}`;
 
-        <input type="text" class="codigo-barras" placeholder="Código de barras" />
-        <button type="button" class="escanear-codigo" aria-label="Escanear">
-            <img src="imagenes/Qr.png" alt="Escanear" class="icon-qr" />
-        </button>
+    fila.innerHTML = `
+        
+        <div class="hstack" style="flex:1; min-width:260px;">
+            <input type="text" class="codigo-barras" placeholder="Código o descripción" list="${dlId}" />
+            <button type="button" class="escanear-codigo btn btn-secondary" aria-label="Escanear">
+                <img src="imagenes/Qr.png" alt="Escanear" class="icon-qr" />
+            </button>
+            <button type="button" class="buscar-material btn btn-secondary" aria-label="Buscar" title="Buscar materiales">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                    <circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2"/>
+                    <path d="M20 20L17 17" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                </svg>
+            </button>
+        </div>
+        <span class="info-desc"></span>
+        <div class="product-info-card mini inline-card" style="display:none;"></div>
+        <datalist id="${dlId}"></datalist>
+
         <select class="tipo-operacion">
             <option value="" selected disabled hidden>Selecciona operación</option>
             <option value="entrada">Entrada</option>
@@ -484,21 +521,57 @@ function crearElementoFila() {
     `;
 
     const inputCodigo = fila.querySelector('.codigo-barras');
+    const datalist = fila.querySelector(`#${CSS.escape(dlId)}`);
     const selectTipoInv = fila.querySelector('.tipo-inventario');
     const selectOperacion = fila.querySelector('.tipo-operacion');
     const infoStock = fila.querySelector('.info-stock');
+    const infoDesc = fila.querySelector('.info-desc');
+    const cardInline = fila.querySelector('.inline-card');
 
     // Mejorar UI de selects (custom) en filas dinámicas
     enhanceSelect(selectOperacion);
     enhanceSelect(selectTipoInv);
 
-    // Al cambiar código, cargar info
+    // Construir datalist según lo que se escriba
+    function buildOptions(query) {
+        if (!datalist) return;
+        const q = (query || '').toLowerCase();
+        const items = (Array.isArray(INVENTORY_CACHE) ? INVENTORY_CACHE : [])
+            .filter(p => {
+                if (!q) return true;
+                const cod = (p.codigo_barras || '').toLowerCase();
+                const desc = (p.descripcion || '').toLowerCase();
+                return cod.includes(q) || desc.includes(q);
+            })
+            .slice(0, 50);
+        datalist.innerHTML = items.map(p => {
+            const val = (p.codigo_barras || '').replace(/"/g, '&quot;');
+            const lab = (p.descripcion || '').replace(/"/g, '&quot;');
+            return `<option value="${val}" label="${lab} (${p.tipo})"></option>`;
+        }).join('');
+    }
+    buildOptions('');
+
+    inputCodigo.addEventListener('input', () => buildOptions(inputCodigo.value));
+
+    // Al cambiar código, cargar info y completar tipo si hay match exacto
     inputCodigo.addEventListener('change', async () => {
         const codigo = inputCodigo.value.trim();
         if (!codigo) return;
-        const tipo = selectTipoInv.value;
+        // Si coincide con un producto del cache, completar tipo automáticamente
+        const prod = (INVENTORY_CACHE || []).find(p => String(p.codigo_barras) === codigo);
+        if (prod && prod.tipo && selectTipoInv) {
+            selectTipoInv.value = prod.tipo;
+            selectTipoInv.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+        // Mostrar pequeña descripción desde cache (rápido)
+        if (infoDesc) {
+            infoDesc.textContent = prod && prod.descripcion ? prod.descripcion : '';
+        }
+        const tipo = selectTipoInv.value || (prod && prod.tipo) || '';
         if (!tipo) { infoStock.textContent = ' | Selecciona tipo de material'; return; }
-        await cargarInfoProducto(tipo, codigo, infoStock);
+        const data = await cargarInfoProducto(tipo, codigo, infoStock, infoDesc);
+        if (cardInline) renderInlineCard(cardInline, data);
     });
 
     // También al cambiar tipo
@@ -507,13 +580,25 @@ function crearElementoFila() {
         if (!codigo) return;
         const tipo = selectTipoInv.value;
         if (!tipo) { infoStock.textContent = ' | Selecciona tipo de material'; return; }
-        await cargarInfoProducto(tipo, codigo, infoStock);
+        const data = await cargarInfoProducto(tipo, codigo, infoStock, infoDesc);
+        if (cardInline) renderInlineCard(cardInline, data);
     });
 
     // Botón escanear
     fila.querySelector('.escanear-codigo').addEventListener('click', () => {
         inputCodigoActivo = inputCodigo;
         abrirScanner();
+    });
+
+    // Botón buscar (lupa): enfoca el input y llena lista con las primeras opciones
+    fila.querySelector('.buscar-material').addEventListener('click', () => {
+        buildOptions('');
+        inputCodigo.focus();
+        // Tip: algunos navegadores abren el datalist con ArrowDown
+        try {
+            const ev = new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true });
+            inputCodigo.dispatchEvent(ev);
+        } catch (_) {}
     });
 
     // Eliminar fila
@@ -531,20 +616,52 @@ function agregarFilaMaterial() {
 
 agregarMaterialBtn.addEventListener('click', agregarFilaMaterial);
 
-// Cargar info de un producto y mostrar stock
-async function cargarInfoProducto(tipo, codigo, infoElement) {
+// Cargar info de un producto y mostrar stock y/o descripción pequeña
+async function cargarInfoProducto(tipo, codigo, infoElement, infoDescElement) {
     try {
         const response = await fetch(`/api/inventario/${tipo}/${encodeURIComponent(codigo)}`, { headers: getAuthHeaders() });
         if (response.ok) {
             const data = await response.json();
-            infoElement.textContent = ` | ${data.descripcion ?? ''} | Stock: ${data.stock ?? 0}`;
+            if (infoElement) infoElement.textContent = ` | Stock: ${data.stock ?? 0}`;
+            if (infoDescElement) infoDescElement.textContent = data.descripcion ?? '';
+            return data;
         } else {
-            infoElement.textContent = ' | Producto no encontrado';
+            if (infoElement) infoElement.textContent = ' | Producto no encontrado';
+            if (infoDescElement) infoDescElement.textContent = '';
+            return null;
         }
     } catch (err) {
         console.error(err);
-        infoElement.textContent = ' | Error de conexión';
+        if (infoElement) infoElement.textContent = ' | Error de conexión';
+        return null;
     }
+}
+
+function renderInlineCard(container, data) {
+    if (!container) return;
+    if (!data) { container.style.display = 'none'; container.innerHTML = ''; return; }
+    const foto = data.foto || 'imagenes/User.png';
+    const estado = calcularEstadoStock(Number(data.stock || 0));
+    container.innerHTML = `
+        <img src="${foto}" alt="Producto" onerror="this.src='imagenes/User.png'"/>
+        <div class="product-info-content">
+            <div class="product-title">${escapeHtml(data.descripcion || '')}</div>
+            <div class="product-meta">
+                <span class="pill-state ${estado.clase}">${estado.icono} ${estado.texto}</span>
+                <span class="product-stock"><strong>Stock:</strong> ${data.stock ?? 0}</span>
+            </div>
+        </div>
+    `;
+    container.style.display = '';
+}
+
+function escapeHtml(str) {
+    return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
 }
 
 // Enviar múltiples movimientos en serie
@@ -792,6 +909,77 @@ function calcularEstadoStock(stock) {
     if (stock <= 0) return { clase: 'pill-red', texto: 'Sin stock', icono: '🔴' };
     if (stock <= 5) return { clase: 'pill-yellow', texto: 'Bajo stock', icono: '🟡' };
     return { clase: 'pill-green', texto: 'Con stock', icono: '🟢' };
+}
+
+// ===== Autocompletado y botón de búsqueda en modo simple =====
+function initSingleSearchUI() {
+    if (!inputCodigoSingle) return;
+    // Crear/ligar datalist
+    const DL_ID = 'dl-single-materials';
+    let dl = document.getElementById(DL_ID);
+    if (!dl) {
+        dl = document.createElement('datalist');
+        dl.id = DL_ID;
+        // insertarlo al final del body para evitar problemas
+        document.body.appendChild(dl);
+    }
+    inputCodigoSingle.setAttribute('list', DL_ID);
+
+    function buildSingleOptions(query) {
+        const q = (query || '').toLowerCase();
+        const items = (Array.isArray(INVENTORY_CACHE) ? INVENTORY_CACHE : [])
+            .filter(p => {
+                if (!q) return true;
+                const cod = (p.codigo_barras || '').toLowerCase();
+                const desc = (p.descripcion || '').toLowerCase();
+                return cod.includes(q) || desc.includes(q);
+            })
+            .slice(0, 50);
+        dl.innerHTML = items.map(p => {
+            const val = (p.codigo_barras || '').replace(/"/g, '&quot;');
+            const lab = (p.descripcion || '').replace(/"/g, '&quot;');
+            return `<option value="${val}" label="${lab} (${p.tipo})"></option>`;
+        }).join('');
+    }
+    buildSingleOptions('');
+
+    inputCodigoSingle.addEventListener('input', () => buildSingleOptions(inputCodigoSingle.value));
+
+    // Insertar botón de lupa junto al botón QR
+    if (btnScanSingle && btnScanSingle.parentElement) {
+        const btnSearch = document.createElement('button');
+        btnSearch.type = 'button';
+        btnSearch.id = 'btn_search_single';
+        btnSearch.className = 'btn btn-secondary';
+        btnSearch.setAttribute('aria-label', 'Buscar');
+        btnSearch.title = 'Buscar materiales';
+        btnSearch.innerHTML = `
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                <circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2"/>
+                <path d="M20 20L17 17" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+            </svg>`;
+        btnScanSingle.parentElement.insertBefore(btnSearch, btnScanSingle.nextSibling);
+
+        btnSearch.addEventListener('click', () => {
+            buildSingleOptions('');
+            inputCodigoSingle.focus();
+            try {
+                const ev = new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true });
+                inputCodigoSingle.dispatchEvent(ev);
+            } catch (_) {}
+        });
+    }
+
+    // Crear tarjeta compacta debajo del hstack
+    try {
+        const hstack = inputCodigoSingle.closest('.hstack');
+        if (hstack && hstack.parentElement) {
+            inlineCardSingle = document.createElement('div');
+            inlineCardSingle.className = 'product-info-card mini inline-card-single';
+            inlineCardSingle.style.display = 'none';
+            hstack.parentElement.insertBefore(inlineCardSingle, hstack.nextSibling);
+        }
+    } catch (_) {}
 }
 
 // ===== Donut Chart (Chart.js)
