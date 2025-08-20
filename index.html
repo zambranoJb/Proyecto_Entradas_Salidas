@@ -239,6 +239,8 @@
           drawer.setAttribute('aria-hidden','false');
           drawer.classList.add('open');
           backdrop.classList.add('show');
+          // bloquear scroll del body
+          document.body.classList.add('drawer-open');
           // mover foco al botón de cerrar
           closeBtn?.focus();
         };
@@ -253,6 +255,8 @@
           backdrop.classList.remove('show');
           drawer.setAttribute('aria-hidden','true');
           drawer.setAttribute('inert','');
+          // desbloquear scroll del body
+          document.body.classList.remove('drawer-open');
         };
         // Estado inicial: si el inventario está oculto (login), asegurar drawer cerrado
         const inv = document.getElementById('inventory-screen');

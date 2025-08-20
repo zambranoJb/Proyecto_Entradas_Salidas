@@ -315,12 +315,39 @@ function toggleWolfImage() {
     }
 }
 
+// ----- Scroll hint para tabla (fade a la derecha en móvil) -----
+function updateTableScrollHint() {
+    try {
+        const container = document.querySelector('.table-container');
+        if (!container) return;
+        const hasOverflow = container.scrollWidth > container.clientWidth + 1;
+        if (!hasOverflow) {
+            container.classList.remove('scroll-hint', 'hide-hint');
+            return;
+        }
+        container.classList.add('scroll-hint');
+        const atEnd = Math.ceil(container.scrollLeft + container.clientWidth) >= container.scrollWidth - 1;
+        container.classList.toggle('hide-hint', atEnd);
+    } catch (_) {}
+}
+
+function bindTableScrollHint() {
+    const container = document.querySelector('.table-container');
+    if (!container) return;
+    if (container.__hintBound) return;
+    container.addEventListener('scroll', updateTableScrollHint, { passive: true });
+    window.addEventListener('resize', updateTableScrollHint);
+    container.__hintBound = true;
+}
+
 // Ejecutar al cargar la página
 document.addEventListener('DOMContentLoaded', () => {
     toggleWolfImage();
     // Inicializar selects personalizados al cargar el DOM
     try { initCustomSelects(); } catch (e) { console.warn('Init custom selects falló', e); }
     try { initSingleSearchUI(); } catch (e) { console.warn('Init single search falló', e); }
+    // Bind de pista de scroll (si ya existe el contenedor)
+    try { bindTableScrollHint(); updateTableScrollHint(); } catch(_){}
 });
 
 // Ejecutar cuando cambie el tamaño de la ventana
@@ -1126,27 +1153,20 @@ async function handleLogin(username, password) {
     }
 }
 
-// Función para mostrar información del usuario
+// Función para mostrar información del usuario (siempre en el drawer)
 function mostrarInfoUsuario(user) {
-    // Crear o actualizar elemento para mostrar info del usuario
-    let userInfoElement = document.getElementById('user-info');
-    if (!userInfoElement) {
-        userInfoElement = document.createElement('div');
-        userInfoElement.id = 'user-info';
-        userInfoElement.className = 'user-info';
-        inventoryScreen.insertBefore(userInfoElement, inventoryScreen.firstChild);
-    }
-    
-    userInfoElement.innerHTML = `
-        <div class="user-details">
-            <span class="user-name">${user.nombre_completo}</span>
-            <span class="user-role">(${user.rol})</span>
-        </div>
-        <button id="logout-btn" class="btn btn-secondary">Cerrar Sesión</button>
-    `;
+    // Rellenar campos dedicados del drawer
+    const nameEl = document.getElementById('drawer-username');
+    const roleEl = document.getElementById('drawer-role');
+    if (nameEl) nameEl.textContent = user.nombre_completo || user.username || '';
+    if (roleEl) roleEl.textContent = `(${user.rol || ''})`;
 
-    // Agregar evento para cerrar sesión
-    document.getElementById('logout-btn').addEventListener('click', cerrarSesion);
+    // Asegurar handler del botón logout del drawer
+    const logoutBtn = document.getElementById('logout-btn');
+    if (logoutBtn && !logoutBtn.__bound_logout) {
+        logoutBtn.addEventListener('click', cerrarSesion);
+        logoutBtn.__bound_logout = true;
+    }
 }
 
 // Función para cerrar sesión
@@ -1160,13 +1180,13 @@ function cerrarSesion() {
     loginScreen.style.display = 'block';
     loginScreen.classList.remove('hidden');
     wolfImage.classList.add('hidden');
-    
+
     // Limpiar formularios
     loginForm.reset();
-    
-    // Remover info del usuario
-    const userInfoElement = document.getElementById('user-info');
-    if (userInfoElement) {
-        userInfoElement.remove();
-    }
+
+    // Resetear info mostrada en el drawer (sin remover estructura)
+    const nameEl = document.getElementById('drawer-username');
+    const roleEl = document.getElementById('drawer-role');
+    if (nameEl) nameEl.textContent = '';
+    if (roleEl) roleEl.textContent = '';
 }
