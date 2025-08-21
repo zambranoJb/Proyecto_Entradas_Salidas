@@ -591,7 +591,7 @@ function crearElementoFila() {
 
     fila.innerHTML = `
         
-        <div class="hstack" style="flex:1; min-width:260px;">
+        <div class="hstack">
             <input type="text" class="codigo-barras" placeholder="Código o descripción" list="${dlId}" />
             <button type="button" class="escanear-codigo btn btn-secondary" aria-label="Escanear">
                 <img src="imagenes/Qr.png" alt="Escanear" class="icon-qr" />
@@ -603,8 +603,6 @@ function crearElementoFila() {
                 </svg>
             </button>
         </div>
-        <span class="info-desc"></span>
-        <div class="product-info-card mini inline-card" style="display:none;"></div>
         <datalist id="${dlId}"></datalist>
 
         <select class="tipo-operacion">
@@ -614,11 +612,13 @@ function crearElementoFila() {
         </select>
         
         <select class="tipo-inventario">
-            <option value="" selected disabled hidden>Selecciona tipo de material</option>
+            <option value="" selected disabled hidden>Tipo de material</option>
             <option value="venta">Venta</option>
             <option value="renta">Renta</option>
         </select>
+        
         <input type="number" min="0.01" step="0.01" class="cantidad" placeholder="Cantidad" />
+        <div class="product-info-card mini inline-card" style="display:none;"></div>
         <button type="button" class="eliminar-fila">Eliminar</button>
         <span class="info-stock" style="font-size:12px; color:#555;"></span>
     `;
@@ -628,7 +628,6 @@ function crearElementoFila() {
     const selectTipoInv = fila.querySelector('.tipo-inventario');
     const selectOperacion = fila.querySelector('.tipo-operacion');
     const infoStock = fila.querySelector('.info-stock');
-    const infoDesc = fila.querySelector('.info-desc');
     const cardInline = fila.querySelector('.inline-card');
 
     // Mejorar UI de selects (custom) en filas dinámicas
@@ -675,13 +674,10 @@ function crearElementoFila() {
             selectTipoInv.value = prod.tipo;
             selectTipoInv.dispatchEvent(new Event('change', { bubbles: true }));
         }
-        // Mostrar pequeña descripción desde cache (rápido)
-        if (infoDesc) {
-            infoDesc.textContent = prod && prod.descripcion ? prod.descripcion : '';
-        }
+        // Ya no usamos info-desc textual (mostramos tarjeta compacta debajo de Cantidad)
         const tipo = selectTipoInv.value || (prod && prod.tipo) || '';
         if (!tipo) { infoStock.textContent = ' | Selecciona tipo de material'; return; }
-        const data = await cargarInfoProducto(tipo, codigo, infoStock, infoDesc);
+        const data = await cargarInfoProducto(tipo, codigo, infoStock, null);
         if (cardInline) renderInlineCard(cardInline, data);
     });
 
@@ -691,7 +687,7 @@ function crearElementoFila() {
         if (!codigo) return;
         const tipo = selectTipoInv.value;
         if (!tipo) { infoStock.textContent = ' | Selecciona tipo de material'; return; }
-        const data = await cargarInfoProducto(tipo, codigo, infoStock, infoDesc);
+        const data = await cargarInfoProducto(tipo, codigo, infoStock, null);
         if (cardInline) renderInlineCard(cardInline, data);
     });
 
@@ -979,9 +975,14 @@ function construirItemsDesdeMulti() {
         const codigoBarras = fila.querySelector('.codigo-barras')?.value?.trim() || '';
         const rawCantidad = parseFloat(fila.querySelector('.cantidad')?.value || '0');
         const cantidad = Math.trunc(rawCantidad);
-        const descripcion = fila.querySelector('.info-desc')?.textContent?.trim() || '';
         if (!operacion || !tipo || !codigoBarras || !Number.isFinite(cantidad) || cantidad <= 0) continue;
         if (cantidad < 1) continue;
+        // Añadir descripcion solo para visualización en modal (no afecta backend)
+        let descripcion = '';
+        try {
+            const prod = (INVENTORY_CACHE || []).find(p => String(p.codigo_barras) === String(codigoBarras));
+            descripcion = prod?.descripcion || '';
+        } catch(_){ descripcion = ''; }
         items.push({ operacion, tipo, codigoBarras, cantidad, descripcion });
     }
     return items;
@@ -1059,16 +1060,49 @@ function abrirModalMovimientos({ contexto, items }) {
 
     // Tabla
     movTbody.innerHTML = '';
-    MOV_CTX.items.forEach(({ cantidad, descripcion, codigoBarras }) => {
+    MOV_CTX.items.forEach(({ cantidad, descripcion, codigoBarras, tipo }) => {
         const tr = document.createElement('tr');
         const qty = Number(cantidad) || 0;
-        const desc = escapeHtml(descripcion || '');
+        // Fallback: si no viene descripcion (modo múltiple), obtener de cache
+        let descTxt = descripcion || '';
+        if (!descTxt && window.INVENTORY_CACHE && Array.isArray(INVENTORY_CACHE)) {
+            const prod = INVENTORY_CACHE.find(p => String(p.codigo_barras) === String(codigoBarras));
+            descTxt = prod?.descripcion || '';
+        }
+        const desc = escapeHtml(descTxt);
         const code = escapeHtml(String(codigoBarras || ''));
         tr.innerHTML = `
             <td class="col-cant">${qty}</td>
-            <td class="col-desc">${desc}</td>
+            <td class="col-desc"><span class="info-desc"></span></td>
             <td class="col-code"><code>${code}</code></td>
         `;
+        const spanDesc = tr.querySelector('.info-desc');
+        const PROVISIONAL = 'Buscando…';
+        spanDesc.textContent = desc || PROVISIONAL;
+        // Si sigue vacío, intenta resolverlo consultando al backend
+        (async () => {
+            // Solo omitir si ya tenemos una descripción real (no provisional)
+            if (spanDesc.textContent && spanDesc.textContent !== PROVISIONAL) return;
+            try {
+                if (tipo && codigoBarras) {
+                    console.debug('[Modal] Buscando descripción por tipo', { tipo, codigoBarras });
+                    await cargarInfoProducto(tipo, codigoBarras, null, spanDesc);
+                    if (spanDesc.textContent && spanDesc.textContent !== PROVISIONAL) return;
+                }
+                // Fallback sin tipo: probar venta y luego renta
+                if (codigoBarras) {
+                    console.debug('[Modal] Fallback venta', { codigoBarras });
+                    await cargarInfoProducto('venta', codigoBarras, null, spanDesc);
+                    if (spanDesc.textContent && spanDesc.textContent !== PROVISIONAL) return;
+                    console.debug('[Modal] Fallback renta', { codigoBarras });
+                    await cargarInfoProducto('renta', codigoBarras, null, spanDesc);
+                }
+            } catch(_) {}
+            // Si aún vacío o quedó en provisional, mostrar un texto claro (usar código como último recurso)
+            if (!spanDesc.textContent || spanDesc.textContent === PROVISIONAL) {
+                spanDesc.textContent = code ? `(${code})` : 'Sin descripción';
+            }
+        })();
         movTbody.appendChild(tr);
     });
     // Autocompletar SIEMPRE fecha/hora (editable por el usuario)

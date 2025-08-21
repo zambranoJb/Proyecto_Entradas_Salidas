@@ -495,7 +495,7 @@ img.icon-qr,
 .material-fila .cselect-wrapper.fg-operacion { order: 5; }
 
 /* Orden de flujo confirmado: 1) buscar (hstack), 2) cantidad, 3) tipo, 4) operación */
-.material-fila > .hstack { order: 1; margin-left: 0; }
+.material-fila > .hstack { order: 1; margin-left: 0; display: flex; align-items: center; gap: 8px; min-width: 0; }
 .material-fila input.cantidad { order: 2; margin-left: 0; }
 /* Descripción del material debajo de Cantidad, a todo el ancho */
 .material-fila .info-desc {
@@ -504,7 +504,15 @@ img.icon-qr,
     display: block;
     margin: 4px 0 0 0; /* pequeño espacio respecto a Cantidad */
 }
+.material-fila .info-desc:empty { display: none; }
 /* Cantidad: sin cambios, mantiene el layout original */
+
+/* Tarjeta compacta de producto debajo de Cantidad (multi-modo) */
+.material-fila .inline-card {
+    order: 3;                 /* misma posición que la descripción, debajo de Cantidad */
+    flex: 1 1 100%;
+    margin-top: 6px;          /* pequeño espacio */
+}
 
 @media (max-width: 640px) {
     .material-fila .cselect-wrapper.fg-operacion,
@@ -535,18 +543,30 @@ img.icon-qr,
 .material-fila input.codigo-barras,
 .material-fila input.cantidad {
     height: 44px;
-    padding-top: 10px;
-    padding-bottom: 10px;
+    padding: 10px 12px;         /* mismo padding horizontal para alinear visualmente */
     margin: 0;                  /* normaliza margen entre inputs */
     box-sizing: border-box;     /* coherencia de medidas */
+    border: 1px solid #d1d5db;  /* borde visible */
+    border-radius: 8px;         /* esquinas redondeadas */
+    background: #fff;
 }
 
 /* Estandarizar el grupo de búsqueda (hstack) */
 .material-fila > .hstack {
+    display: flex;            /* asegura layout horizontal del input + botones */
     align-items: center;
+    gap: 8px;                 /* separación controlada */
     padding: 0;
+    margin: 0;
+    border: 0;
+    min-width: 0 !important;  /* evita empuje visual por contenidos internos */
+    flex: 1 1 100%;
 }
-.material-fila > .hstack input.codigo-barras { flex: 1 1 auto; margin: 0; }
+.material-fila > .hstack input.codigo-barras {
+    flex: 1 1 auto;
+    width: 100%;
+    margin: 0;
+}
 .material-fila > .hstack .btn {
     height: 44px;
     min-width: 44px;
@@ -556,6 +576,9 @@ img.icon-qr,
     justify-content: center;
     margin: 0 !important;       /* evita empujes laterales */
     box-sizing: border-box;
+    border: 1px solid #d1d5db;  /* coherente con inputs */
+    border-radius: 8px;         /* sin puntas */
+    background: #fff;           /* fondo consistente */
 }
 .material-fila > .hstack .btn img,
 .material-fila > .hstack .btn svg { width: 20px; height: 20px; }
