@@ -37,6 +37,73 @@ let AUTOCOMPLETE_SEQ = 0;
 // Imagen del lobo
 const wolfImage = document.getElementById('wolf-image');
 
+// ----- Modal de movimientos (entrada/salida/múltiple) -----
+const movementModal = document.getElementById('movement-modal');
+const movModalTitle = document.getElementById('mov-modal-title');
+const movCancelBtn = document.getElementById('mov-cancel');
+const movConfirmBtn = document.getElementById('mov-confirm');
+const movDestino = document.getElementById('mov-destino');
+const movMotivo = document.getElementById('mov-motivo');
+const movConductor = document.getElementById('mov-conductor');
+const movPlacas = document.getElementById('mov-placas');
+const movFecha = document.getElementById('mov-fecha');
+const movFechaHelp = document.getElementById('mov-fecha-help');
+const movTbody = document.getElementById('mov-tbody');
+let MOV_CTX = { contexto: null, items: [] };
+
+// Mini modal de confirmación de impresión
+const printConfirmModal = document.getElementById('print-confirm-modal');
+const btnPrintYes = document.getElementById('btn-print-yes');
+const btnPrintNo = document.getElementById('btn-print-no');
+const btnPrintCancel = document.getElementById('print-cancel');
+
+function abrirMiniModal(modal) {
+    if (!modal) return;
+    modal.classList.add('show');
+    modal.setAttribute('aria-hidden', 'false');
+}
+
+// Crear dataset por tipo de operacion ('entrada'|'salida')
+function datosPorTipoOperacion(baseData, tipoOp) {
+    const filtrados = (baseData.items || []).filter(it => it.operacion === tipoOp);
+    return { ...baseData, items: filtrados };
+}
+
+async function guardarComprobantePDFServidor(html, movTipo, fechaIso, folio) {
+    try {
+        const resp = await fetch('/api/comprobantes/guardar-pdf', {
+            method: 'POST',
+            headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+            body: JSON.stringify({ html, tipo: movTipo, fechaIso, folio })
+        });
+        return resp.ok;
+    } catch (_) { return false; }
+}
+function cerrarMiniModal(modal) {
+    if (!modal) return;
+    modal.classList.remove('show');
+    modal.setAttribute('aria-hidden', 'true');
+}
+
+function confirmarImpresionModal() {
+    return new Promise((resolve) => {
+        if (!printConfirmModal) { resolve(false); return; }
+        const onYes = () => { cleanup(); resolve(true); };
+        const onNo = () => { cleanup(); resolve(false); };
+        const onCancel = () => { cleanup(); resolve(false); };
+        function cleanup(){
+            try { btnPrintYes?.removeEventListener('click', onYes); } catch(_){}
+            try { btnPrintNo?.removeEventListener('click', onNo); } catch(_){}
+            try { btnPrintCancel?.removeEventListener('click', onCancel); } catch(_){}
+            cerrarMiniModal(printConfirmModal);
+        }
+        btnPrintYes?.addEventListener('click', onYes);
+        btnPrintNo?.addEventListener('click', onNo);
+        btnPrintCancel?.addEventListener('click', onCancel);
+        abrirMiniModal(printConfirmModal);
+    });
+}
+
 // Helpers de autenticación
 const getToken = () => localStorage.getItem('token') || '';
 const getAuthHeaders = (extra = {}) => {
@@ -346,6 +413,10 @@ document.addEventListener('DOMContentLoaded', () => {
     // Inicializar selects personalizados al cargar el DOM
     try { initCustomSelects(); } catch (e) { console.warn('Init custom selects falló', e); }
     try { initSingleSearchUI(); } catch (e) { console.warn('Init single search falló', e); }
+    // Forzar enteros en input de cantidad del modo simple
+    try { if (inputCantidadSingle) enforceIntegerInput(inputCantidadSingle); } catch (_) {}
+    // Delegación global para inputs de cantidad en filas dinámicas
+    try { initIntegerDelegation(); } catch (e) { console.warn('initIntegerDelegation falló', e); }
     // Bind de pista de scroll (si ya existe el contenedor)
     try { bindTableScrollHint(); updateTableScrollHint(); } catch(_){}
 });
@@ -452,11 +523,16 @@ document.getElementById('tipo_material')?.addEventListener('change', async () =>
 
 async function actualizarStockSingle(operacion) {
     const codigoBarras = inputCodigoSingle.value.trim();
-    const cantidad = parseFloat(inputCantidadSingle.value);
+    const rawCantidad = parseFloat(inputCantidadSingle.value);
+    const cantidad = Math.trunc(rawCantidad);
     const tipoMaterial = document.getElementById('tipo_material').value; // Obtener el tipo seleccionado
     
     if (!codigoBarras || !Number.isFinite(cantidad) || cantidad <= 0) {
         mensajeEstado.textContent = 'Por favor, ingresa un código y una cantidad válida.';
+        return;
+    }
+    if (cantidad < 1) {
+        mensajeEstado.textContent = 'La cantidad debe ser un entero mayor a 0.';
         return;
     }
     if (!tipoMaterial) {
@@ -493,8 +569,8 @@ async function actualizarStockSingle(operacion) {
     }
 }
 
-btnEntrada?.addEventListener('click', () => actualizarStockSingle('entrada'));
-btnSalida?.addEventListener('click', () => actualizarStockSingle('salida'));
+btnEntrada?.addEventListener('click', () => abrirMovimientoSimple('entrada'));
+btnSalida?.addEventListener('click', () => abrirMovimientoSimple('salida'));
 btnScanSingle?.addEventListener('click', () => {
     inputCodigoActivo = inputCodigoSingle;
     abrirScanner();
@@ -691,51 +767,503 @@ function escapeHtml(str) {
         .replace(/'/g, '&#39;');
 }
 
+// Utilidades de validación para modo múltiple
+function limpiarErroresFila(fila) {
+    fila.querySelectorAll('.codigo-barras, .cantidad').forEach(el => {
+        try { el.style.borderColor = ''; el.removeAttribute('title'); } catch(_) {}
+    });
+    fila.querySelectorAll('.cselect-wrapper').forEach(w => { try { w.style.borderColor = ''; w.removeAttribute('title'); } catch(_) {} });
+}
+
+function marcarError(el, msg) {
+    try { el.style.borderColor = '#e02424'; el.setAttribute('title', msg || 'Campo requerido'); } catch(_) {}
+}
+
+function validarFilasMulti() {
+    const filas = Array.from(document.querySelectorAll('#materiales-lista .material-fila'));
+    let ok = true;
+    let errores = 0;
+    for (const fila of filas) {
+        limpiarErroresFila(fila);
+        const selOperacion = fila.querySelector('.tipo-operacion');
+        const selTipo = fila.querySelector('.tipo-inventario');
+        const inpCodigo = fila.querySelector('.codigo-barras');
+        const inpCantidad = fila.querySelector('.cantidad');
+        const op = selOperacion?.value || '';
+        const tipo = selTipo?.value || '';
+        const codigo = inpCodigo?.value?.trim() || '';
+        const n = Math.trunc(parseFloat(inpCantidad?.value || '0'));
+        if (!op) { ok = false; errores++; if (selOperacion) marcarError(selOperacion.closest('.cselect-wrapper') || selOperacion, 'Selecciona operación'); }
+        if (!tipo) { ok = false; errores++; if (selTipo) marcarError(selTipo.closest('.cselect-wrapper') || selTipo, 'Selecciona tipo'); }
+        if (!codigo) { ok = false; errores++; if (inpCodigo) marcarError(inpCodigo, 'Ingresa código'); }
+        if (!Number.isFinite(n) || n < 1) { ok = false; errores++; if (inpCantidad) marcarError(inpCantidad, 'Cantidad entera >= 1'); }
+    }
+    return { ok, errores, filas: filas.length };
+}
+
 // Enviar múltiples movimientos en serie
 movimientosForm.addEventListener('submit', async (e) => {
     e.preventDefault();
     mensajeEstado.textContent = '';
-
-    const filas = Array.from(materialesLista.querySelectorAll('.material-fila'));
-    if (filas.length === 0) {
-        mensajeEstado.textContent = 'Agrega al menos un material.';
+    const v = validarFilasMulti();
+    if (!v.ok) {
+        mensajeEstado.textContent = 'Completa todos los campos requeridos (operación, tipo, código y cantidad entera).';
         return;
     }
+    const items = construirItemsDesdeMulti();
+    if (items.length === 0) {
+        mensajeEstado.textContent = 'Agrega al menos un material válido.';
+        return;
+    }
+    console.log('[Modal] Envío múltiple: items construidos =', items.length, items);
+    abrirModalMovimientos({ contexto: 'multiple', items });
+});
 
-    let exitos = 0;
-    let errores = 0;
-
+// Construir ítems desde las filas del modo múltiple
+function construirItemsDesdeMulti() {
+    const filas = Array.from(document.querySelectorAll('#materiales-lista .material-fila'));
+    const items = [];
     for (const fila of filas) {
-        const operacion = fila.querySelector('.tipo-operacion').value;
-        const codigoBarras = fila.querySelector('.codigo-barras').value.trim();
-        const cantidad = parseFloat(fila.querySelector('.cantidad').value);
-        const tipoSeleccion = fila.querySelector('.tipo-inventario').value;
-        const tipo = tipoSeleccion;
+        const operacion = fila.querySelector('.tipo-operacion')?.value || '';
+        const tipo = fila.querySelector('.tipo-inventario')?.value || '';
+        const codigoBarras = fila.querySelector('.codigo-barras')?.value?.trim() || '';
+        const rawCantidad = parseFloat(fila.querySelector('.cantidad')?.value || '0');
+        const cantidad = Math.trunc(rawCantidad);
+        const descripcion = fila.querySelector('.info-desc')?.textContent?.trim() || '';
+        if (!operacion || !tipo || !codigoBarras || !Number.isFinite(cantidad) || cantidad <= 0) continue;
+        if (cantidad < 1) continue;
+        items.push({ operacion, tipo, codigoBarras, cantidad, descripcion });
+    }
+    return items;
+}
 
-        if (!codigoBarras || !Number.isFinite(cantidad) || cantidad <= 0 || !tipo || !operacion) {
-            errores++;
-            continue;
+// Abrir modal para flujo simple
+async function abrirMovimientoSimple(operacion) {
+    const codigoBarras = inputCodigoSingle?.value?.trim();
+    const rawCantidad = parseFloat(inputCantidadSingle?.value || '0');
+    const cantidad = Math.trunc(rawCantidad);
+    const tipo = document.getElementById('tipo_material')?.value || '';
+    if (!codigoBarras || !Number.isFinite(cantidad) || cantidad <= 0) {
+        mensajeEstado.textContent = 'Por favor, ingresa un código y una cantidad válida.';
+        return;
+    }
+    if (cantidad < 1) {
+        mensajeEstado.textContent = 'La cantidad debe ser un entero mayor a 0.';
+        return;
+    }
+    if (!tipo) {
+        mensajeEstado.textContent = 'Selecciona el tipo de material.';
+        return;
+    }
+    // intentar obtener descripción desde cache
+    const prod = (INVENTORY_CACHE || []).find(p => String(p.codigo_barras) === codigoBarras);
+    const descripcion = prod?.descripcion || '';
+    abrirModalMovimientos({ contexto: 'simple', items: [{ operacion, tipo, codigoBarras, cantidad, descripcion }] });
+}
+
+function abrirModalMovimientos({ contexto, items }) {
+    MOV_CTX = { contexto, items: Array.isArray(items) ? items : [] };
+    // Título
+    const haySalida = MOV_CTX.items.some(it => it.operacion === 'salida');
+    const hayEntrada = MOV_CTX.items.some(it => it.operacion === 'entrada');
+    let titulo = 'Registrar movimiento';
+    if (contexto === 'simple') titulo = `Registrar ${MOV_CTX.items[0]?.operacion === 'salida' ? 'Salida' : 'Entrada'}`;
+    else if (haySalida && hayEntrada) titulo = 'Registrar movimientos';
+    else if (haySalida) titulo = 'Registrar Salidas';
+    else if (hayEntrada) titulo = 'Registrar Entradas';
+    if (movModalTitle) movModalTitle.textContent = titulo;
+
+    // Ajustar labels y visibilidad segun tipo de operación
+    const lblDestino = document.querySelector('label[for="mov-destino"]');
+    const lblMotivo = document.querySelector('label[for="mov-motivo"]');
+    const grpPlacas = movPlacas ? movPlacas.closest('.form-group') : null;
+    const grpMotivo = movMotivo ? movMotivo.closest('.form-group') : null;
+    if (haySalida && !hayEntrada) {
+        if (lblDestino) lblDestino.textContent = 'Destino del material';
+        if (lblMotivo) lblMotivo.textContent = 'Motivo de salida';
+        if (grpPlacas) grpPlacas.style.display = '';
+        if (grpMotivo) grpMotivo.style.display = '';
+        if (movDestino) movDestino.placeholder = 'Ej. Obra Parque Centro';
+        if (movMotivo) movMotivo.placeholder = 'Ej. Envío a obra / Ajuste / Cliente';
+        if (movConductor) movConductor.placeholder = 'Nombre del chofer';
+        if (movPlacas) movPlacas.placeholder = 'ABC-123';
+    } else if (hayEntrada && !haySalida) {
+        if (lblDestino) lblDestino.textContent = 'Origen del material';
+        if (lblMotivo) lblMotivo.textContent = 'Motivo de entrada';
+        if (grpPlacas) grpPlacas.style.display = 'none';
+        if (grpMotivo) grpMotivo.style.display = '';
+        if (movDestino) movDestino.placeholder = 'Ej. Proveedor / Obra (de retorno)';
+        if (movMotivo) movMotivo.placeholder = 'Ej. Recepción de proveedor / Devolución / Ajuste';
+        if (movConductor) movConductor.placeholder = 'Nombre del chofer';
+    } else {
+        // Mixto (múltiples con entrada y salida): usar etiquetas neutras y mostrar placas
+        if (lblDestino) lblDestino.textContent = 'Destino/Origen del material';
+        if (lblMotivo) lblMotivo.textContent = 'Motivo';
+        if (grpPlacas) grpPlacas.style.display = '';
+        if (grpMotivo) grpMotivo.style.display = '';
+        if (movDestino) movDestino.placeholder = 'Ej. Obra o Proveedor';
+        if (movMotivo) movMotivo.placeholder = 'Ej. Envío/Recepción/Devolución/Ajuste';
+        if (movConductor) movConductor.placeholder = 'Nombre del chofer';
+        if (movPlacas) movPlacas.placeholder = 'ABC-123';
+    }
+
+    // Tabla
+    movTbody.innerHTML = '';
+    MOV_CTX.items.forEach(({ cantidad, descripcion, codigoBarras }) => {
+        const tr = document.createElement('tr');
+        const qty = Number(cantidad) || 0;
+        const desc = escapeHtml(descripcion || '');
+        const code = escapeHtml(String(codigoBarras || ''));
+        tr.innerHTML = `
+            <td class="col-cant">${qty}</td>
+            <td class="col-desc">${desc}</td>
+            <td class="col-code"><code>${code}</code></td>
+        `;
+        movTbody.appendChild(tr);
+    });
+    // Autocompletar SIEMPRE fecha/hora (editable por el usuario)
+    const d = new Date();
+    const yyyy = d.getFullYear();
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const dd = String(d.getDate()).padStart(2, '0');
+    const hh = String(d.getHours()).padStart(2, '0');
+    const mi = String(d.getMinutes()).padStart(2, '0');
+    if (movFecha) {
+        movFecha.value = `${yyyy}-${mm}-${dd}T${hh}:${mi}`;
+        try { movFecha.setAttribute('readonly', ''); } catch(_) {}
+        try { movFecha.disabled = true; } catch(_) {}
+    }
+    if (movFechaHelp) movFechaHelp.textContent = 'Fecha y hora autocompletadas.';
+
+    // Mostrar modal
+    if (!movementModal) { console.error('[Modal] movementModal no encontrado'); return; }
+    console.log('[Modal] Abrir modal. Contexto =', contexto, 'Items =', MOV_CTX.items.length);
+    movementModal.classList.add('show');
+    movementModal.setAttribute('aria-hidden', 'false');
+    try { movementModal.focus(); } catch(_) {}
+    try { movementModal.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch(_) {}
+    // Verificación diferida de visibilidad
+    setTimeout(() => {
+        const cs = window.getComputedStyle(movementModal);
+        console.log('[Modal] Estado tras abrir -> display:', cs.display, 'z-index:', cs.zIndex, 'clases:', movementModal.className);
+    }, 50);
+}
+
+function cerrarModalMovimientos() {
+    if (!movementModal) return;
+    movementModal.classList.remove('show');
+    movementModal.setAttribute('aria-hidden', 'true');
+    console.log('[Modal] Cerrar modal');
+}
+
+movCancelBtn?.addEventListener('click', cerrarModalMovimientos);
+
+movConfirmBtn?.addEventListener('click', async () => {
+    if (!MOV_CTX || !Array.isArray(MOV_CTX.items) || MOV_CTX.items.length === 0) { cerrarModalMovimientos(); return; }
+    try {
+        movConfirmBtn.disabled = true;
+        if (MOV_CTX.contexto === 'simple') {
+            const op = MOV_CTX.items[0].operacion;
+            await actualizarStockSingle(op);
+            try {
+                // Abrir modal de impresión de inmediato, pero NO mostrar toast aún
+                const decisionImpresionPromise = confirmarImpresionModal();
+                const base = construirDatosComprobante();
+                const hayS = base.items.some(it => it.operacion === 'salida');
+                const hayE = base.items.some(it => it.operacion === 'entrada');
+                // Guardado: si mixto, generamos dos comprobantes; si no, uno
+                if (hayS && hayE) {
+                    const dataS = datosPorTipoOperacion(base, 'salida');
+                    if (dataS.items.length) {
+                        const htmlS = construirHTMLComprobante(dataS);
+                        const folS = base.folio + '-S';
+                        const okS = await guardarComprobantePDFServidor(htmlS, 'salida', base.fechaIso, folS);
+                        if (!okS) await guardarComprobanteServidor(htmlS, 'salida', base.fechaIso, folS);
+                    }
+                    const dataE = datosPorTipoOperacion(base, 'entrada');
+                    if (dataE.items.length) {
+                        const htmlE = construirHTMLComprobante(dataE);
+                        const folE = base.folio + '-E';
+                        const okE = await guardarComprobantePDFServidor(htmlE, 'entrada', base.fechaIso, folE);
+                        if (!okE) await guardarComprobanteServidor(htmlE, 'entrada', base.fechaIso, folE);
+                    }
+                } else {
+                    const html = construirHTMLComprobante(base);
+                    const movTipo = determinarTipoMovimiento(base.items);
+                    const okPdf = await guardarComprobantePDFServidor(html, movTipo, base.fechaIso, base.folio);
+                    if (!okPdf) await guardarComprobanteServidor(html, movTipo, base.fechaIso, base.folio);
+                }
+                // Esperar decisión del usuario y luego imprimir si procede
+                const desea = await decisionImpresionPromise;
+                if (desea) {
+                    if (hayS && hayE) {
+                        // Imprimir ambos por separado: primero salidas, luego entradas
+                        const htmlS = construirHTMLComprobante(datosPorTipoOperacion(base, 'salida'));
+                        imprimirComprobanteDesdeHTML(htmlS);
+                        // pequeña pausa antes del segundo
+                        await new Promise(r => setTimeout(r, 800));
+                        const htmlE = construirHTMLComprobante(datosPorTipoOperacion(base, 'entrada'));
+                        imprimirComprobanteDesdeHTML(htmlE);
+                    } else {
+                        const htmlPrint = construirHTMLComprobante(base);
+                        imprimirComprobanteDesdeHTML(htmlPrint);
+                    }
+                }
+                // Mostrar toast de confirmación DESPUÉS de que el usuario haya elegido
+                mostrarToastCheck('Movimiento registrado');
+            } catch(_) {}
+            cerrarModalMovimientos();
+        } else {
+            // Abrir modal de impresión de inmediato, pero NO mostrar toast aún
+            const decisionImpresionPromise = confirmarImpresionModal();
+            await procesarMovimientosBatch(MOV_CTX.items);
+            try {
+                const base = construirDatosComprobante();
+                const hayS = base.items.some(it => it.operacion === 'salida');
+                const hayE = base.items.some(it => it.operacion === 'entrada');
+                if (hayS && hayE) {
+                    const dataS = datosPorTipoOperacion(base, 'salida');
+                    if (dataS.items.length) {
+                        const htmlS = construirHTMLComprobante(dataS);
+                        const folS = base.folio + '-S';
+                        const okS = await guardarComprobantePDFServidor(htmlS, 'salida', base.fechaIso, folS);
+                        if (!okS) await guardarComprobanteServidor(htmlS, 'salida', base.fechaIso, folS);
+                    }
+                    const dataE = datosPorTipoOperacion(base, 'entrada');
+                    if (dataE.items.length) {
+                        const htmlE = construirHTMLComprobante(dataE);
+                        const folE = base.folio + '-E';
+                        const okE = await guardarComprobantePDFServidor(htmlE, 'entrada', base.fechaIso, folE);
+                        if (!okE) await guardarComprobanteServidor(htmlE, 'entrada', base.fechaIso, folE);
+                    }
+                } else {
+                    const html = construirHTMLComprobante(base);
+                    const movTipo = determinarTipoMovimiento(base.items);
+                    const okPdf = await guardarComprobantePDFServidor(html, movTipo, base.fechaIso, base.folio);
+                    if (!okPdf) await guardarComprobanteServidor(html, movTipo, base.fechaIso, base.folio);
+                }
+                const htmlPrint = construirHTMLComprobante(base);
+                const desea = await decisionImpresionPromise;
+                if (desea) { imprimirComprobanteDesdeHTML(htmlPrint); }
+                // Mostrar toast de confirmación DESPUÉS de que el usuario haya elegido
+                mostrarToastCheck('Movimiento registrado');
+            } catch(_) {}
+            cerrarModalMovimientos();
         }
+    } finally {
+        movConfirmBtn.disabled = false;
+    }
+});
 
+function construirDatosComprobante() {
+    // Usuario
+    let usuario = '';
+    try {
+        const u = JSON.parse(localStorage.getItem('userInfo') || 'null');
+        usuario = u?.nombre_completo || u?.username || '';
+    } catch(_) {}
+    // Fecha/hora del movimiento
+    const fechaIso = movFecha?.value || new Date().toISOString().slice(0,16);
+    // Folio local provisional
+    const folio = 'AT-' + new Date().toISOString().replace(/[-:T.Z]/g,'').slice(0,14);
+    // Items
+    const items = (MOV_CTX?.items || []).map(it => ({
+        operacion: it.operacion,
+        tipo: it.tipo,
+        codigoBarras: it.codigoBarras,
+        descripcion: it.descripcion,
+        cantidad: it.cantidad
+    }));
+    return {
+        empresa: 'Andamios Torres',
+        // Usar ruta relativa para que el servidor pueda inlinar y el navegador resuelva vía <base href>
+        logo: 'imagenes/andamios.jpg',
+        usuario,
+        fechaIso,
+        destino: movDestino?.value || '',
+        motivo: movMotivo?.value || '',
+        conductor: movConductor?.value || '',
+        placas: movPlacas?.value || '',
+        folio,
+        items
+    };
+}
+
+function determinarTipoMovimiento(items = []) {
+    const allSalida = (items||[]).every(it => it.operacion === 'salida');
+    const allEntrada = (items||[]).every(it => it.operacion === 'entrada');
+    if (allSalida) return 'salida';
+    if (allEntrada) return 'entrada';
+    return 'movimiento';
+}
+
+function construirHTMLComprobante(data) {
+    const esc = (s)=> escapeHtml(String(s||''));
+    const f = new Date(data.fechaIso);
+    const fechaStr = isNaN(f.getTime()) ? esc(data.fechaIso) : (
+        `${f.getFullYear()}-${String(f.getMonth()+1).padStart(2,'0')}-${String(f.getDate()).padStart(2,'0')} ${String(f.getHours()).padStart(2,'0')}:${String(f.getMinutes()).padStart(2,'0')}`
+    );
+    const movTipo = determinarTipoMovimiento(data.items);
+    const tituloMovimiento = movTipo === 'salida' ? 'SALIDA DE MATERIAL' : (movTipo === 'entrada' ? 'ENTRADA DE MATERIAL' : 'MOVIMIENTO DE MATERIAL');
+    const rows = data.items.map(it => `
+        <tr>
+            <td style="text-align:right;">${esc(it.cantidad)}</td>
+            <td>${esc(it.descripcion)}</td>
+            <td><code>${esc(it.codigoBarras)}</code></td>
+            <td>${esc(it.tipo)}</td>
+            <td>${esc(it.operacion)}</td>
+        </tr>
+    `).join('');
+    return `<!DOCTYPE html>
+    <html lang="es"><head>
+        <meta charset="utf-8" />
+        <title>Comprobante - ${esc(data.folio)}</title>
+        <style>
+            body{ font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; color:#111827; margin:24px; }
+            .muted{ color:#6b7280; font-size:12px; }
+            h1{ font-size:18px; margin:0; }
+            /* Encabezado ISO */
+            .iso-header{ width:100%; border-collapse:collapse; margin-bottom:12px; border-top:2px solid #111827; border-bottom:2px solid #111827; }
+            .iso-header td{ vertical-align:middle; padding:6px 8px; }
+            .iso-header .col-logo{ width:88px; }
+            .iso-header img{ width:72px; height:72px; object-fit:contain; }
+            .iso-header .col-center{ text-align:center; font-weight:700; font-size:14px; }
+            .iso-header .col-right{ text-align:right; font-weight:600; font-size:12px; white-space:nowrap; }
+            .iso-header tr:first-child td{ border-bottom:1px solid #d1d5db; }
+            .iso-header .title-row td{ text-align:center; font-size:16px; font-weight:800; padding-top:6px; padding-bottom:10px; }
+            /* Panel de metadatos */
+            .meta{ display:grid; grid-template-columns: 1fr 1fr; gap:8px 24px; margin:12px 0 16px; }
+            .panel{ border:1px solid #e5e7eb; border-radius:8px; padding:12px; }
+            /* Tabla de ítems con bordes de columnas */
+            table{ width:100%; border-collapse:collapse; }
+            thead th{ text-align:left; font-size:12px; color:#374151; background:#f9fafb; padding:6px 8px; border:1px solid #d1d5db; }
+            tbody td{ padding:8px; vertical-align:top; border:1px solid #d1d5db; }
+            code{ background:#f3f4f6; padding:1px 4px; border-radius:4px; border:1px solid #e5e7eb; }
+            .footer{ margin-top:16px; font-size:12px; color:#6b7280; }
+
+            /* Utilidades de salto de página opcionales */
+            .page-break { page-break-after: always; break-after: page; }
+            .avoid-break { page-break-inside: avoid; break-inside: avoid; }
+
+            @media print {
+                @page { margin: 12mm; }
+                body{ margin:0; }
+                /* Repetir encabezado de tabla en cada página */
+                thead { display: table-header-group; }
+                tfoot { display: table-footer-group; }
+                /* Evitar cortes feos en filas */
+                tr, td, th { page-break-inside: avoid; break-inside: avoid; }
+                table { page-break-inside: auto; break-inside: auto; }
+            }
+        </style>
+    </head><body>
+        <table class="iso-header">
+            <tr>
+                <td class="col-logo"><img src="${esc(data.logo)}" alt="${esc(data.empresa)}" /></td>
+                <td class="col-center">SISTEMA DE GESTION DE CALIDAD ISO 9001:2015</td>
+                <td class="col-right">APT-SMA-001</td>
+            </tr>
+            <tr class="title-row">
+                <td colspan="3">${tituloMovimiento}</td>
+            </tr>
+        </table>
+        <div class="panel">
+            <div class="meta">
+                <div><strong>Destino/Origen:</strong> ${esc(data.destino)}</div>
+                <div><strong>Motivo:</strong> ${esc(data.motivo)}</div>
+                <div><strong>Conductor:</strong> ${esc(data.conductor)}</div>
+                <div><strong>Placas:</strong> ${esc(data.placas)}</div>
+                <div><strong>Usuario:</strong> ${esc(data.usuario)}</div>
+                <div><strong>Folio:</strong> ${esc(data.folio)}</div>
+                <div><strong>Fecha/Hora:</strong> ${fechaStr}</div>
+            </div>
+            <div class="table-container">
+                <table>
+                    <thead>
+                        <tr>
+                            <th style="width:80px; text-align:right;">Cantidad</th>
+                            <th>Descripción</th>
+                            <th style="width:160px;">Código</th>
+                            <th style="width:80px;">Tipo</th>
+                            <th style="width:90px;">Operación</th>
+                        </tr>
+                    </thead>
+                    <tbody>${rows}</tbody>
+                </table>
+            </div>
+        </div>
+        <div class="footer">Documento generado por el sistema de inventario. ${new Date().toLocaleString()}</div>
+    </body></html>`;
+}
+
+async function guardarComprobanteServidor(html, movTipo, fechaIso, folio) {
+    try {
+        await fetch('/api/comprobantes/guardar', {
+            method: 'POST',
+            headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+            body: JSON.stringify({ html, tipo: movTipo, fechaIso, folio })
+        });
+        return true;
+    } catch (_) { return false; }
+}
+
+function imprimirComprobanteDesdeHTML(html) {
+    // Crear iframe oculto para evitar bloqueos de popups
+    const iframe = document.createElement('iframe');
+    iframe.style.position = 'fixed';
+    iframe.style.right = '0';
+    iframe.style.bottom = '0';
+    iframe.style.width = '0';
+    iframe.style.height = '0';
+    iframe.style.border = '0';
+    document.body.appendChild(iframe);
+    const doc = iframe.contentWindow?.document || iframe.contentDocument;
+    if (!doc) { alert('No se pudo preparar el documento para imprimir.'); try { iframe.remove(); } catch(_){} return; }
+    doc.open();
+    // Inyectar <base href> para que rutas relativas (imagenes/, css) se resuelvan contra el origen
+    const origin = (window.location && window.location.origin) ? window.location.origin : '';
+    let htmlWithBase = html;
+    try {
+        if (/<head[^>]*>/i.test(htmlWithBase)) {
+            htmlWithBase = htmlWithBase.replace(/<head([^>]*)>/i, `<head$1><base href="${origin}/">`);
+        } else if (/<html[^>]*>/i.test(htmlWithBase)) {
+            htmlWithBase = htmlWithBase.replace(/<html([^>]*)>/i, `<html$1><head><base href="${origin}/"></head>`);
+        } else {
+            // Si es fragmento, envolver básico con base
+            htmlWithBase = `<!DOCTYPE html><html><head><base href="${origin}/"></head><body>${htmlWithBase}</body></html>`;
+        }
+    } catch(_) {}
+    // Inyectar script de impresión
+    const withPrint = htmlWithBase.replace('</body>', '<script>window.onload=function(){setTimeout(function(){window.print();},150);}<\/script></body>');
+    doc.write(withPrint);
+    try { doc.close(); } catch(_) {}
+    const iw = iframe.contentWindow;
+    const removeIframe = ()=> { try { iframe.remove(); } catch(_){} };
+    if (iw) {
+        iw.onafterprint = removeIframe;
+        setTimeout(removeIframe, 3000);
+    } else {
+        setTimeout(removeIframe, 1500);
+    }
+}
+
+async function procesarMovimientosBatch(items) {
+    let ok = 0, fail = 0;
+    for (const it of items) {
         try {
             const resp = await fetch('/api/actualizar-stock', {
                 method: 'POST',
                 headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
-                body: JSON.stringify({ tipo, codigoBarras, cantidad, operacion })
+                body: JSON.stringify({ tipo: it.tipo, codigoBarras: it.codigoBarras, cantidad: it.cantidad, operacion: it.operacion })
             });
-            if (resp.ok) {
-                exitos++;
-            } else {
-                errores++;
-            }
-        } catch (err) {
-            console.error(err);
-            errores++;
-        }
+            if (resp.ok) ok++; else fail++;
+        } catch (_) { fail++; }
     }
-
-    mensajeEstado.textContent = `Movimientos procesados. Éxitos: ${exitos}, Errores: ${errores}`;
-});
+    const resumen = `Movimientos: ${ok} OK, ${fail} errores`;
+    mensajeEstado.textContent = resumen;
+    mostrarToastCheck(resumen);
+    try { loadInventory(); } catch(_){}
+}
 
 // Función para mostrar productos en una tabla
 function displayProducts(products) {
@@ -936,6 +1464,63 @@ function calcularEstadoStock(stock) {
     if (stock <= 0) return { clase: 'pill-red', texto: 'Sin stock', icono: '🔴' };
     if (stock <= 5) return { clase: 'pill-yellow', texto: 'Bajo stock', icono: '🟡' };
     return { clase: 'pill-green', texto: 'Con stock', icono: '🟢' };
+}
+
+// ===== Enforzar inputs enteros (sin punto ni coma)
+let __int_input_delegated = false;
+function enforceIntegerInput(el) {
+    if (!el) return;
+    el.setAttribute('inputmode', 'numeric');
+    el.setAttribute('step', '1');
+    el.setAttribute('min', '1');
+    // Bloquear teclas de decimales y exponenciales en este input
+    el.addEventListener('keydown', (e) => {
+        const k = e.key;
+        if (k === '.' || k === ',' || k === 'e' || k === 'E' || k === '+') {
+            e.preventDefault();
+        }
+        // Permitir dígitos y teclas de edición
+    });
+    // Sanitizar en tiempo real
+    el.addEventListener('input', () => {
+        const onlyDigits = (el.value || '').replace(/[^0-9]/g, '');
+        el.value = onlyDigits;
+    });
+    // Garantizar mínimo 1 al salir del campo
+    el.addEventListener('blur', () => {
+        const n = parseInt(el.value || '0', 10);
+        if (!Number.isFinite(n) || n < 1) el.value = '1';
+    });
+}
+
+function initIntegerDelegation() {
+    if (__int_input_delegated) return;
+    // Delegación para inputs con clase .cantidad (filas dinámicas)
+    document.addEventListener('keydown', (e) => {
+        const t = e.target;
+        if (!(t instanceof HTMLElement)) return;
+        if (!t.classList || !t.classList.contains('cantidad')) return;
+        const k = e.key;
+        if (k === '.' || k === ',' || k === 'e' || k === 'E' || k === '+') {
+            e.preventDefault();
+        }
+    }, true);
+    document.addEventListener('input', (e) => {
+        const t = e.target;
+        if (!(t instanceof HTMLInputElement)) return;
+        if (!t.classList.contains('cantidad')) return;
+        const v = t.value || '';
+        const onlyDigits = v.replace(/[^0-9]/g, '');
+        if (v !== onlyDigits) t.value = onlyDigits;
+    }, true);
+    document.addEventListener('blur', (e) => {
+        const t = e.target;
+        if (!(t instanceof HTMLInputElement)) return;
+        if (!t.classList.contains('cantidad')) return;
+        const n = parseInt(t.value || '0', 10);
+        if (!Number.isFinite(n) || n < 1) t.value = '1';
+    }, true);
+    __int_input_delegated = true;
 }
 
 // ===== Autocompletado y botón de búsqueda en modo simple =====

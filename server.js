@@ -2,6 +2,8 @@ const express = require('express');
 const db = require('./db');
 const cors = require('cors');
 const path = require('path');
+const fs = require('fs');
+const puppeteer = require('puppeteer');
 const config = require('./config');
 const { verificarCredenciales, registrarTransaccion, verificarAlertasStock } = require('./usuarios');
 const { autenticar, autorizar, soloRoles } = require('./middleware');
@@ -22,6 +24,158 @@ app.use(express.static(__dirname));
 // Ruta raíz: entregar index.html si existe
 app.get('/', (req, res) => {
   res.sendFile(path.join(__dirname, 'index.html'));
+});
+
+// Resolver ruta de Chrome/Edge local en Windows para evitar descarga de Chromium
+function resolveLocalBrowserPath() {
+  const envPath = process.env.PUPPETEER_EXECUTABLE_PATH;
+  if (envPath && fs.existsSync(envPath)) return envPath;
+  const candidates = [
+    'C\\\\Program Files\\\\Google\\\\Chrome\\\\Application\\\\chrome.exe',
+    'C\\\\Program Files (x86)\\\\Google\\\\Chrome\\\\Application\\\\chrome.exe',
+    'C\\\\Program Files\\\\Microsoft\\\\Edge\\\\Application\\\\msedge.exe',
+    'C\\\\Program Files (x86)\\\\Microsoft\\\\Edge\\\\Application\\\\msedge.exe'
+  ];
+  for (const p of candidates) { 
+    if (fs.existsSync(p)) return p; 
+  }
+  return undefined; // Puppeteer usará su Chromium si está disponible
+}
+
+// Inyectar <base href> para que recursos relativos (imagenes/, css) se resuelvan al directorio del proyecto
+function injectBaseHref(html, baseHref) {
+  try {
+    if (!html || typeof html !== 'string') return html;
+    if (/<!doctype/i.test(html) === false && /<html/i.test(html) === false) {
+      // Si es solo un fragmento, envolver mínimamente
+      html = `<!DOCTYPE html><html><head></head><body>${html}</body></html>`;
+    }
+    if (/<head[^>]*>/i.test(html)) {
+      return html.replace(/<head([^>]*)>/i, `<head$1><base href="${baseHref}">`);
+    }
+    // Si no hay <head>, inserta uno al inicio de <html>
+    return html.replace(/<html([^>]*)>/i, `<html$1><head><base href="${baseHref}"></head>`);
+  } catch (_) {
+    return html;
+  }
+}
+
+// Convertir <img src="imagenes/..."> a Data URI (Base64) para garantizar carga en PDF
+async function inlineImagesToDataUris(html) {
+  try {
+    if (!html || typeof html !== 'string') return html;
+    // Aceptar rutas con o sin slash inicial: '/imagenes/...' o 'imagenes/...'
+    const regex = /(<img\s+[^>]*src=["'])(\/?imagenes\/[^"'>]+)(["'][^>]*>)/ig;
+    const matches = [...html.matchAll(regex)];
+    if (matches.length === 0) return html;
+
+    let result = html;
+    for (const m of matches) {
+      const fullMatch = m[0];
+      const prefix = m[1];
+      const relPath = m[2];
+      const suffix = m[3];
+      // Normalizar removiendo el slash inicial si existe
+      const relNoSlash = relPath.replace(/^\//, '');
+      const absPath = path.join(__dirname, relNoSlash);
+      try {
+        const ext = path.extname(absPath).toLowerCase();
+        const mime =
+          ext === '.png' ? 'image/png' :
+          ext === '.jpg' || ext === '.jpeg' ? 'image/jpeg' :
+          ext === '.webp' ? 'image/webp' :
+          ext === '.gif' ? 'image/gif' :
+          ext === '.svg' ? 'image/svg+xml' : null;
+        if (!mime) continue;
+        const buf = await fs.promises.readFile(absPath);
+        const base64 = buf.toString('base64');
+        const dataUri = `data:${mime};base64,${base64}`;
+        const replaced = `${prefix}${dataUri}${suffix}`;
+        // Reemplazar solo esta ocurrencia específica para mantener posiciones del resto de matches
+        result = result.replace(fullMatch, replaced);
+      } catch (_) {
+        // Si falla lectura, lo dejamos como estaba y seguimos
+      }
+    }
+    return result;
+  } catch (_) {
+    return html;
+  }
+}
+
+// Guardar comprobante como PDF usando Puppeteer
+app.post('/api/comprobantes/guardar-pdf', autenticar, async (req, res) => {
+    let browser;
+    try {
+        const { html, tipo, fechaIso, folio } = req.body || {};
+        if (!html || typeof html !== 'string') {
+            return res.status(400).json({ mensaje: 'HTML requerido' });
+        }
+        const tipoDir = (tipo === 'salida' || tipo === 'entrada') ? (tipo + 's') : 'movimientos';
+        const fecha = new Date(fechaIso || Date.now());
+        const y = fecha.getFullYear();
+        const m = String(fecha.getMonth()+1).padStart(2,'0');
+        const ym = `${y}-${m}`;
+        const base = path.join(__dirname, 'comprobantes', tipoDir, ym);
+        await fs.promises.mkdir(base, { recursive: true });
+        const safe = String(folio || 'SIN-FOLIO').replace(/[^A-Za-z0-9_-]/g, '-');
+        const ts = `${y}${m}${String(fecha.getDate()).padStart(2,'0')}_${String(fecha.getHours()).padStart(2,'0')}${String(fecha.getMinutes()).padStart(2,'0')}`;
+        const filename = `${safe}_${ts}.pdf`;
+        const filePath = path.join(base, filename);
+
+        const executablePath = resolveLocalBrowserPath();
+        browser = await puppeteer.launch({
+            headless: 'new',
+            executablePath,
+            args: ['--no-sandbox', '--disable-setuid-sandbox', '--allow-file-access-from-files']
+        });
+        const page = await browser.newPage();
+        // Incrustar imágenes locales como data URI para eliminar problemas de rutas
+        const htmlInlined = await inlineImagesToDataUris(html);
+        const baseHref = 'file://' + __dirname.replace(/\\/g, '/') + '/';
+        const htmlWithBase = injectBaseHref(htmlInlined, baseHref);
+        await page.setContent(htmlWithBase, { waitUntil: 'networkidle0' });
+        await page.emulateMediaType('screen');
+        await page.pdf({
+            path: filePath,
+            format: 'A4',
+            printBackground: true,
+            margin: { top: '12mm', right: '12mm', bottom: '12mm', left: '12mm' }
+        });
+
+        res.json({ mensaje: 'PDF guardado', ruta: filePath });
+    } catch (err) {
+        console.error('Error generando PDF del comprobante:', err);
+        res.status(500).json({ mensaje: 'Error al generar PDF' });
+    } finally {
+        try { await browser?.close(); } catch (_) {}
+    }
+});
+
+// Guardar comprobante (HTML) en carpeta por tipo y mes
+app.post('/api/comprobantes/guardar', autenticar, async (req, res) => {
+    try {
+        const { html, tipo, fechaIso, folio } = req.body || {};
+        if (!html || typeof html !== 'string') {
+            return res.status(400).json({ mensaje: 'HTML requerido' });
+        }
+        const tipoDir = (tipo === 'salida' || tipo === 'entrada') ? (tipo + 's') : 'movimientos';
+        const fecha = new Date(fechaIso || Date.now());
+        const y = fecha.getFullYear();
+        const m = String(fecha.getMonth()+1).padStart(2,'0');
+        const ym = `${y}-${m}`;
+        const base = path.join(__dirname, 'comprobantes', tipoDir, ym);
+        await fs.promises.mkdir(base, { recursive: true });
+        const safe = String(folio || 'SIN-FOLIO').replace(/[^A-Za-z0-9_-]/g, '-');
+        const ts = `${y}${m}${String(fecha.getDate()).padStart(2,'0')}_${String(fecha.getHours()).padStart(2,'0')}${String(fecha.getMinutes()).padStart(2,'0')}`;
+        const filename = `${safe}_${ts}.html`;
+        const filePath = path.join(base, filename);
+        await fs.promises.writeFile(filePath, html, 'utf8');
+        res.json({ mensaje: 'Comprobante guardado', ruta: filePath });
+    } catch (err) {
+        console.error('Error guardando comprobante:', err);
+        res.status(500).json({ mensaje: 'Error al guardar comprobante' });
+    }
 });
 
 // Función auxiliar para obtener el nombre de la tabla
@@ -95,7 +249,8 @@ app.post('/api/actualizar-stock', autenticar, async (req, res) => {
     if (!tableName) {
         return res.status(400).json({ mensaje: 'Tipo de inventario inválido' });
     }
-    if (typeof cantidad !== 'number' || !Number.isFinite(cantidad) || cantidad <= 0) {
+    const qty = Math.trunc(Number(cantidad));
+    if (!Number.isFinite(qty) || qty <= 0) {
         return res.status(400).json({ mensaje: 'Cantidad no válida' });
     }
     if (operacion !== 'entrada' && operacion !== 'salida') {
@@ -113,31 +268,35 @@ app.post('/api/actualizar-stock', autenticar, async (req, res) => {
             return res.status(404).json({ mensaje: 'Producto no encontrado' });
         }
 
-        const stockAnterior = stockActual.rows[0].stock || 0;
+        const stockAnterior = Number(stockActual.rows[0].stock) || 0;
         let query;
         let nuevoStock;
 
         if (operacion === 'salida') {
             // Verificar stock suficiente
-            if (stockAnterior < cantidad) {
+            if (stockAnterior < qty) {
                 return res.status(400).json({ 
-                    mensaje: `Stock insuficiente. Disponible: ${stockAnterior}, Solicitado: ${cantidad}` 
+                    mensaje: `Stock insuficiente. Disponible: ${stockAnterior}, Solicitado: ${qty}` 
                 });
             }
             
             // Evitar negativos y tratar NULL como 0
             query = 'UPDATE ' + tableName + ' SET stock = GREATEST(COALESCE(stock,0) - $1, 0) WHERE codigo_barras = $2 RETURNING *';
-            nuevoStock = Math.max(stockAnterior - cantidad, 0);
+            nuevoStock = Math.max(stockAnterior - qty, 0);
         } else if (operacion === 'entrada') {
             query = 'UPDATE ' + tableName + ' SET stock = COALESCE(stock,0) + $1 WHERE codigo_barras = $2 RETURNING *';
-            nuevoStock = stockAnterior + cantidad;
+            nuevoStock = stockAnterior + qty;
         } else {
             return res.status(400).json({ mensaje: 'Operación no válida' });
         }
 
-        const result = await db.query(query, [cantidad, codigoBarras]);
+        const result = await db.query(query, [qty, codigoBarras]);
         
         if (result.rows.length > 0) {
+            // Tomar stock actualizado desde la BD como fuente de verdad
+            const updatedRow = result.rows[0];
+            const nuevoStockFromDb = Number(updatedRow.stock);
+
             // Registrar transacción en historial
             await registrarTransaccion(
                 usuarioId, 
@@ -145,18 +304,18 @@ app.post('/api/actualizar-stock', autenticar, async (req, res) => {
                 tipo, 
                 operacion, 
                 stockAnterior, 
-                nuevoStock, 
+                Number.isFinite(nuevoStockFromDb) ? nuevoStockFromDb : nuevoStock, 
                 observaciones
             );
 
             // Verificar alertas de stock
-            await verificarAlertasStock(codigoBarras, tipo, nuevoStock);
+            await verificarAlertasStock(codigoBarras, tipo, Number.isFinite(nuevoStockFromDb) ? nuevoStockFromDb : nuevoStock);
 
             res.json({ 
-                mensaje: `Operación exitosa. Nuevo stock: ${nuevoStock}`, 
-                nuevoStock: nuevoStock,
-                stockAnterior: stockAnterior,
-                cantidadCambiada: cantidad,
+                mensaje: `Operación exitosa. Nuevo stock: ${Number.isFinite(nuevoStockFromDb) ? nuevoStockFromDb : nuevoStock}`,
+                nuevoStock: Number.isFinite(nuevoStockFromDb) ? nuevoStockFromDb : Number(nuevoStock),
+                stockAnterior: Number(stockAnterior),
+                cantidadCambiada: qty,
                 codigoBarras,
                 tipo
             });

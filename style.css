@@ -817,9 +817,24 @@ label {
     padding: 32px;
     border-radius: var(--border-radius);
     width: 90%;
-    max-width: 520px;
+    max-width: 720px; /* más ancho para caber la tabla de resumen */
     box-shadow: var(--shadow-xl);
     position: relative;
+    /* Hacer que el contenido grande pueda desplazarse dentro del modal */
+    max-height: 90vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden; /* el scroll se maneja en .modal-body */
+}
+
+/* Mini modal de impresión: tamaño reducido y mayor z-index */
+#print-confirm-modal {
+    z-index: 2001; /* encima del movement-modal */
+}
+#print-confirm-modal .modal-content-tiny {
+    max-width: 360px;
+    width: 92%;
+    padding: 20px;
 }
 
 .modal-header {
@@ -837,19 +852,115 @@ label {
     color: var(--color-text);
 }
 
-.modal-close {
-    background: none;
-    border: none;
-    font-size: 1.5rem;
-    cursor: pointer;
-    color: var(--color-text-light);
-    padding: 4px;
-    border-radius: 4px;
-    transition: var(--transition);
+/* Marca en cabecera del modal */
+.modal-brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+.modal-logo {
+    background: #1B3C5E;
+    width: 50px;
+    height: 50px;
+    object-fit: contain;
+    border-radius: 8px;
+    border: 1px solid var(--color-border);
+    box-shadow: 0 1px 5px rgba(0,0,0,0.06);
 }
 
-.modal-close:hover {
+/* Cuerpo del modal */
+.modal-body {
+    display: block;
+    /* Área desplazable dentro del modal */
+    flex: 1 1 auto;
+    min-height: 0; /* necesario para que flex permita overflow en hijos */
+    overflow-y: auto;
+}
+.modal-body .grid.grid-2 {
+    gap: 16px;
+}
+.modal-body .form-group label {
+    font-weight: 600;
+}
+.modal-body input,
+.modal-body select,
+.modal-body textarea {
+    background: #fff;
+}
+
+/* ===== Resumen de artículos dentro del modal ===== */
+#movement-modal .table {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: auto; /* dejar que el contenido defina mejor las columnas */
+    background: var(--color-surface);
+}
+#movement-modal .table thead th {
     background: var(--color-background);
+    color: var(--color-text);
+    font-weight: 600;
+    padding: 10px 12px;
+    text-align: left;
+    border-bottom: 1px solid var(--color-border);
+}
+#movement-modal .table tbody td {
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--color-border);
+    color: var(--color-text);
+    vertical-align: top;
+}
+#movement-modal .table tbody tr:nth-child(even) {
+    background: #fafbfc;
+}
+/* Columna cantidad: angosta y alineada a la derecha (aplica a header y celdas) */
+#movement-modal .table thead th:nth-child(1),
+#movement-modal .table tbody td:nth-child(1),
+#movement-modal .table .col-cant {
+    width: 88px;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+/* Columna descripción: ocupa el espacio */
+#movement-modal .table .col-desc {
+    width: auto;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+/* Columna código: monospace para legibilidad */
+#movement-modal .table thead th:nth-child(3),
+#movement-modal .table tbody td:nth-child(3),
+#movement-modal .table .col-code {
+    width: 160px;
+    white-space: nowrap;
+}
+#movement-modal .table .col-code code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    background: #f3f4f6;
+    padding: 2px 6px;
+    border-radius: 6px;
+    border: 1px solid var(--color-border);
+}
+
+@media (max-width: 520px){
+  #movement-modal .table { table-layout: auto; }
+  #movement-modal .table .col-code { width: 120px; }
+}
+
+
+    .modal-close {
+        background-color: var(--color-error);
+        font-size: 1.5rem;
+        cursor: pointer;
+        color: #fafbfc;
+        padding: 4px;
+        border-radius: 4px;
+        transition: var(--transition);
+    }
+
+
+.modal-close:hover {
+    background: var(--color-error);
     color: var(--color-text);
 }
 
@@ -1038,4 +1149,33 @@ body.drawer-open { overflow: hidden; }
   .main-logo-img{width: 96px}
   .card-title{font-size: 1.6rem}
   .panel{padding: 18px}
+}
+
+/* ===== Mini toast de confirmación (bottom-left) ===== */
+.check-toast {
+    position: fixed;
+    left: 16px;
+    bottom: 16px;
+    z-index: 1100;
+    background: #0b2a49; /* acorde a marca oscura */
+    color: #e6f4ff;
+    border: 1px solid rgba(255,255,255,0.18);
+    box-shadow: 0 8px 24px rgba(0,0,0,0.25);
+    padding: 12px 14px;
+    border-radius: 12px;
+    font-size: 0.92rem;
+    font-weight: 600;
+    letter-spacing: .2px;
+    backdrop-filter: blur(6px);
+    animation: toast-in 260ms ease forwards;
+}
+
+@keyframes toast-in {
+    from { opacity: 0; transform: translateY(8px) scale(.98); }
+    to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes toast-out {
+    from { opacity: 1; transform: translateY(0) scale(1); }
+    to   { opacity: 0; transform: translateY(8px) scale(.98); }
 }

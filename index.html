@@ -11,6 +11,22 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700&display=swap" rel="stylesheet">
 </head>
 <body>
+    <!-- Mini modal: Confirmación de impresión (fuera de contenedores para que siempre sea visible) -->
+    <div id="print-confirm-modal" class="modal" aria-hidden="true">
+        <div class="modal-content modal-content-tiny">
+            <div class="modal-header">
+                <strong>Imprimir comprobante</strong>
+                <button id="print-cancel" type="button" class="btn btn-secondary modal-close">X</button>
+            </div>
+            <div class="modal-body">
+                <p style="margin:0">¿Deseas imprimir el comprobante usando el formato del sistema?</p>
+            </div>
+            <div class="modal-footer" style="display:flex; gap:8px; justify-content:flex-end; margin-top:12px;">
+                <button id="btn-print-no" type="button" class="btn btn-ghost">No</button>
+                <button id="btn-print-yes" type="button" class="btn btn-primary">Sí, imprimir</button>
+            </div>
+        </div>
+    </div>
     <div id="login-screen" style="display: block;">
         <div class="login-container">
             <div class="login-header">
@@ -139,6 +155,63 @@
                     <button id="cerrar-scanner" type="button" class="btn btn-secondary modal-close">Cerrar</button>
                 </div>
                 <div id="scanner" class="scanner-box"></div>
+            </div>
+        </div>
+
+        <!-- Modal de registro de movimientos (entrada/salida) -->
+        <div id="movement-modal" class="modal" aria-hidden="true">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <div class="modal-brand">
+                        <img src="imagenes/LOGO_ANDAMIOS_02.png" alt="Andamios Torres" class="modal-logo" />
+                        <strong id="mov-modal-title" class="modal-title">Registrar movimiento</strong>
+                    </div>
+                    <button id="mov-cancel" type="button" class="btn btn-secondary modal-close">X</button>
+                </div>
+                <div class="modal-body">
+                    <div class="grid grid-2">
+                        <div class="form-group">
+                            <label for="mov-destino">Destino del material</label>
+                            <input type="text" id="mov-destino" placeholder="Ej. Obra Parque Centro" />
+                        </div>
+                        <div class="form-group">
+                            <label for="mov-motivo">Motivo de salida</label>
+                            <input type="text" id="mov-motivo" placeholder="Ej. Envío a obra / Devolución / Ajuste" />
+                        </div>
+                        <div class="form-group">
+                            <label for="mov-conductor">Nombre del conductor</label>
+                            <input type="text" id="mov-conductor" placeholder="Nombre del chofer" />
+                        </div>
+                        <div class="form-group">
+                            <label for="mov-placas">Placas</label>
+                            <input type="text" id="mov-placas" placeholder="ABC-123" />
+                        </div>
+                        <div class="form-group">
+                            <label for="mov-fecha">Fecha y hora</label>
+                            <input type="datetime-local" id="mov-fecha" />
+                            <small id="mov-fecha-help" class="hint"></small>
+                        </div>
+                    </div>
+
+                    <div class="panel" style="margin-top:12px">
+                        <h3 style="margin:0 0 8px 0;">Resumen de artículos</h3>
+                        <div class="table-container">
+                            <table class="table">
+                                <thead>
+                                    <tr>
+                                        <th>Cantidad</th>
+                                        <th>Descripción</th>
+                                        <th>Código</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="mov-tbody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer" style="display:flex; gap:8px; justify-content:flex-end; margin-top:12px;">
+                    <button id="mov-confirm" type="button" class="btn btn-primary">Confirmar</button>
+                </div>
             </div>
         </div>
 
