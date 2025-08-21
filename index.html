@@ -138,6 +138,25 @@
             </div>
 
             <form id="movimientos-form" class="panel">
+                <!-- Selectores globales compactos (una sola fila, responsivo) -->
+                <div class="global-controls" aria-label="Controles globales de operación y tipo">
+                    <div class="control">
+                        <label for="global-operacion" class="control-label">Operación</label>
+                        <select id="global-operacion" class="form-select">
+                            <option value="" selected>— Selecciona —</option>
+                            <option value="entrada">Entrada</option>
+                            <option value="salida">Salida</option>
+                        </select>
+                    </div>
+                    <div class="control">
+                        <label for="global-tipo" class="control-label">Tipo</label>
+                        <select id="global-tipo" class="form-select">
+                            <option value="" selected>— Selecciona —</option>
+                            <option value="venta">Venta</option>
+                            <option value="renta">Renta</option>
+                        </select>
+                    </div>
+                </div>
                 <div id="materiales-lista"></div>
                 <div class="button-group">
                     <button type="submit" class="btn btn-primary">Registrar movimientos</button>

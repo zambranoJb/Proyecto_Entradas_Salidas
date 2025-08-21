@@ -635,6 +635,14 @@ function crearElementoFila() {
     enhanceSelect(selectOperacion);
     enhanceSelect(selectTipoInv);
 
+    // Marcar wrappers para layout (operación y tipo) en la misma fila
+    try {
+        const opWrap = selectOperacion?.closest('.cselect-wrapper');
+        if (opWrap) opWrap.classList.add('fg-operacion');
+        const tipoWrap = selectTipoInv?.closest('.cselect-wrapper');
+        if (tipoWrap) tipoWrap.classList.add('fg-tipo');
+    } catch(_) {}
+
     // Construir datalist según lo que se escriba
     function buildOptions(query) {
         if (!datalist) return;
@@ -714,10 +722,152 @@ function crearElementoFila() {
 
 function agregarFilaMaterial() {
     const nuevaFila = crearElementoFila();
+    // Marcar los form-group de Operación y Tipo para layout responsivo
+    try {
+        const opFG = nuevaFila.querySelector('.tipo-operacion')?.closest('.cselect-wrapper');
+        if (opFG) opFG.classList.add('fg-operacion');
+        const tipoFG = nuevaFila.querySelector('.tipo-inventario')?.closest('.cselect-wrapper');
+        if (tipoFG) tipoFG.classList.add('fg-tipo');
+    } catch(_) {}
+    // Aplicar selección global si existe
+    try {
+        const go = document.getElementById('global-operacion')?.value || '';
+        const gt = document.getElementById('global-tipo')?.value || '';
+        if (go) {
+            const selOp = nuevaFila.querySelector('.tipo-operacion');
+            if (selOp) {
+                selOp.value = go;
+                selOp.dispatchEvent(new Event('change', { bubbles: true }));
+                setSelectDisabled(selOp, true);
+                try {
+                    const wrap = selOp.closest('.cselect-wrapper');
+                    if (wrap) wrap.classList.add('row-global');
+                } catch(_) {}
+            }
+        }
+        if (gt) {
+            const selTipo = nuevaFila.querySelector('.tipo-inventario');
+            if (selTipo) {
+                selTipo.value = gt;
+                selTipo.dispatchEvent(new Event('change', { bubbles: true }));
+                setSelectDisabled(selTipo, true);
+                try {
+                    const wrap = selTipo.closest('.cselect-wrapper');
+                    if (wrap) wrap.classList.add('row-global');
+                } catch(_) {}
+            }
+        }
+        // Marcar estilo visual si hay globales aplicados
+        if (go || gt) {
+            try { nuevaFila.classList.add('global-applied'); } catch(_){}
+        } else {
+            try { nuevaFila.classList.remove('global-applied'); } catch(_){}
+        }
+    } catch(_) {}
     materialesLista.appendChild(nuevaFila);
 }
 
 agregarMaterialBtn.addEventListener('click', agregarFilaMaterial);
+
+// Selectores globales (modo múltiple): propagan valores a todas las filas
+(function initGlobalSelectors(){
+    const gOp = document.getElementById('global-operacion');
+    const gTipo = document.getElementById('global-tipo');
+    try { if (typeof enhanceSelect === 'function') { if (gOp) enhanceSelect(gOp); if (gTipo) enhanceSelect(gTipo); } } catch(_){}
+    // Helper: resaltar select global cuando hay valor
+    const toggleGlobalHighlight = (el) => {
+        if (!el) return;
+        const has = !!el.value;
+        try {
+            el.classList.toggle('global-selected', has);
+            const wrap = el.closest('.cselect-wrapper');
+            if (wrap) wrap.classList.toggle('global-selected', has);
+        } catch(_){}
+    };
+    // Helper: habilitar/deshabilitar selects por fila según estado global actual
+    const applyDisabledState = () => {
+        const opSet = !!(gOp && gOp.value);
+        const tipoSet = !!(gTipo && gTipo.value);
+        document.querySelectorAll('#materiales-lista .material-fila').forEach(fila => {
+            const selOp = fila.querySelector('.tipo-operacion');
+            const selTipo = fila.querySelector('.tipo-inventario');
+            if (selOp) setSelectDisabled(selOp, opSet);
+            if (selTipo) setSelectDisabled(selTipo, tipoSet);
+            // Marcar envoltorios visuales por select
+            try {
+                const wOp = selOp ? selOp.closest('.cselect-wrapper') : null;
+                if (wOp) wOp.classList.toggle('row-global', opSet);
+                const wTipo = selTipo ? selTipo.closest('.cselect-wrapper') : null;
+                if (wTipo) wTipo.classList.toggle('row-global', tipoSet);
+            } catch(_) {}
+            // Visual: fondo azul claro cuando hay global activo
+            try {
+                if (opSet || tipoSet) fila.classList.add('global-applied');
+                else fila.classList.remove('global-applied');
+            } catch(_){}
+        });
+        toggleGlobalHighlight(gOp);
+        toggleGlobalHighlight(gTipo);
+    };
+    if (gOp) {
+        gOp.addEventListener('change', () => {
+            const val = gOp.value;
+            document.querySelectorAll('#materiales-lista .material-fila .tipo-operacion').forEach(sel => {
+                try {
+                    if (val) {
+                        sel.value = val;
+                        sel.dispatchEvent(new Event('change', { bubbles: true }));
+                    }
+                    setSelectDisabled(sel, !!val);
+                } catch(_){}
+            });
+            toggleGlobalHighlight(gOp);
+            applyDisabledState();
+        });
+    }
+    if (gTipo) {
+        gTipo.addEventListener('change', () => {
+            const val = gTipo.value;
+            document.querySelectorAll('#materiales-lista .material-fila .tipo-inventario').forEach(sel => {
+                try {
+                    if (val) {
+                        sel.value = val;
+                        sel.dispatchEvent(new Event('change', { bubbles: true }));
+                    }
+                    setSelectDisabled(sel, !!val);
+                } catch(_){}
+            });
+            toggleGlobalHighlight(gTipo);
+            applyDisabledState();
+        });
+    }
+    // Aplicar estado inicial de bloqueo si ya hay valores cargados
+    applyDisabledState();
+})();
+
+// Marcar form-groups en filas existentes al cargar (por compatibilidad CSS sin :has)
+(function tagExistingRowGroups(){
+    try {
+        document.querySelectorAll('#materiales-lista .material-fila').forEach(fila => {
+            const opFG = fila.querySelector('.tipo-operacion')?.closest('.form-group');
+            if (opFG) opFG.classList.add('fg-operacion');
+            const tipoFG = fila.querySelector('.tipo-inventario')?.closest('.form-group');
+            if (tipoFG) tipoFG.classList.add('fg-tipo');
+        });
+    } catch(_) {}
+})();
+
+// Utilidad: deshabilitar select y su wrapper estilizado si existe
+function setSelectDisabled(selectEl, disabled) {
+    try {
+        selectEl.disabled = !!disabled;
+        const wrap = selectEl.closest('.cselect-wrapper');
+        if (wrap) {
+            wrap.style.pointerEvents = disabled ? 'none' : '';
+            wrap.style.opacity = disabled ? '0.6' : '';
+        }
+    } catch(_) {}
+}
 
 // Cargar info de un producto y mostrar stock y/o descripción pequeña
 async function cargarInfoProducto(tipo, codigo, infoElement, infoDescElement) {
