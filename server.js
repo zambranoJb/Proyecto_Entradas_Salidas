@@ -26,6 +26,67 @@ app.get('/', (req, res) => {
   res.sendFile(path.join(__dirname, 'index.html'));
 });
 
+// Guardar PDF del dashboard usando Puppeteer
+app.post('/api/dashboard/guardar-pdf', autenticar, async (req, res) => {
+    let browser;
+    try {
+        const { html, nombre } = req.body || {};
+        if (!html || typeof html !== 'string') {
+            return res.status(400).json({ mensaje: 'HTML requerido' });
+        }
+        const fecha = new Date();
+        const y = fecha.getFullYear();
+        const m = String(fecha.getMonth()+1).padStart(2,'0');
+        const ym = `${y}-${m}`;
+        const base = path.join(__dirname, 'comprobantes', 'dashboard', ym);
+        await fs.promises.mkdir(base, { recursive: true });
+        const safeName = String(nombre || 'dashboard').replace(/[^A-Za-z0-9_-]/g, '-');
+        const ts = `${y}${m}${String(fecha.getDate()).padStart(2,'0')}_${String(fecha.getHours()).padStart(2,'0')}${String(fecha.getMinutes()).padStart(2,'0')}`;
+        const filename = `${safeName}_${ts}.pdf`;
+        const filePath = path.join(base, filename);
+
+        const executablePath = resolveLocalBrowserPath();
+        browser = await puppeteer.launch({
+            headless: 'new',
+            executablePath,
+            args: ['--no-sandbox', '--disable-setuid-sandbox', '--allow-file-access-from-files']
+        });
+        const page = await browser.newPage();
+        // Incrustar imágenes locales como data URI para eliminar problemas de rutas
+        const htmlInlined = await inlineImagesToDataUris(html);
+        const baseHref = 'file://' + __dirname.replace(/\\/g, '/') + '/';
+        const htmlWithBase = injectBaseHref(htmlInlined, baseHref);
+        await page.setContent(htmlWithBase, { waitUntil: 'networkidle0' });
+        await page.emulateMediaType('screen');
+        await page.pdf({
+            path: filePath,
+            format: 'A4',
+            printBackground: true,
+            margin: { top: '12mm', right: '12mm', bottom: '12mm', left: '12mm' }
+        });
+
+        res.json({ mensaje: 'PDF del dashboard guardado', ruta: filePath });
+    } catch (err) {
+        console.error('Error generando PDF del dashboard:', err);
+        res.status(500).json({ mensaje: 'Error al generar PDF del dashboard' });
+    } finally {
+        try { await browser?.close(); } catch (_) {}
+    }
+});
+
+// Favicon: servir logo si el navegador solicita /favicon.ico
+app.get('/favicon.ico', (req, res) => {
+  const iconPath = path.join(__dirname, 'imagenes', 'LOBO.png');
+  try {
+    if (fs.existsSync(iconPath)) {
+      res.type('image/png');
+      return res.sendFile(iconPath);
+    }
+  } catch (_) {}
+  // Si no existe, responde 204 para evitar error en consola
+  res.status(204).end();
+});
+
 // Resolver ruta de Chrome/Edge local en Windows para evitar descarga de Chromium
 function resolveLocalBrowserPath() {
   const envPath = process.env.PUPPETEER_EXECUTABLE_PATH;

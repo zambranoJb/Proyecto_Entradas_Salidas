@@ -18,6 +18,222 @@ function inferirCategoria(descripcion = '') {
   return 'Otros';
 }
 
+async function runSavePdf(){
+  const opts = {
+    inventory: !!optPrintInventory?.checked,
+    movements: !!optPrintMovements?.checked,
+    alerts: !!optPrintAlerts?.checked,
+    charts: !!optPrintCharts?.checked,
+  };
+  const restore = await ensureChartsReadyForCapture(opts);
+  const html = buildPrintableHtml(opts);
+  try {
+    const resp = await fetch('/api/dashboard/guardar-pdf', {
+      method: 'POST',
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ html, nombre: 'dashboard' })
+    });
+    if (!resp.ok) throw new Error('Error al guardar PDF');
+    const data = await resp.json();
+    alert('PDF guardado en servidor: ' + (data.ruta || ''));
+  } catch (e) {
+    alert('No se pudo guardar el PDF en el servidor.');
+  } finally {
+    try { restore?.(); } catch(_) {}
+    cerrarPrintModal();
+  }
+}
+
+async function ensureChartsReadyForCapture(opts){
+  const changed = [];
+  if (opts?.charts) {
+    // Mostrar temporalmente todos los paneles de gráficas
+    document.querySelectorAll('.panel-charts').forEach(el => {
+      if (el.classList.contains('hidden')) { el.classList.remove('hidden'); changed.push(el); }
+    });
+    try { window.dispatchEvent(new Event('resize')); } catch(_) {}
+    // Forzar updates de charts conocidos
+    try { updateStockByCategoryChart(); } catch(_) {}
+    try { updateStockVsMinChart(); } catch(_) {}
+    try { updateTipoChart(); } catch(_) {}
+    try { updateDailyMovesChart(); } catch(_) {}
+    try {
+      const code = document.getElementById('chartProductCode')?.value?.trim();
+      if (code) updateConsumptionChart(code);
+    } catch(_) {}
+  }
+  // Pequeño delay real para que Chart.js pinte
+  await new Promise(r => setTimeout(r, 200));
+  return function restore(){ changed.forEach(el => el.classList.add('hidden')); };
+}
+
+// =====================
+// Impresión del dashboard
+// =====================
+function abrirPrintModal(){
+  // Cerrar drawer si está abierto
+  try {
+    const drawer = document.getElementById('dash-side-drawer');
+    const backdrop = document.getElementById('dash-menu-backdrop');
+    if (drawer && drawer.classList.contains('open')) {
+      drawer.classList.remove('open');
+      drawer.setAttribute('aria-hidden','true');
+      drawer.setAttribute('inert','');
+      backdrop?.classList.remove('show');
+    }
+  } catch(_){}
+  // Mostrar modal de impresión
+  printModal?.classList.add('show');
+}
+function cerrarPrintModal(){ printModal?.classList.remove('show'); }
+
+function cloneTableHtml(selector, title){
+  const el = document.querySelector(selector);
+  if (!el) return '';
+  const wrapper = document.createElement('div');
+  wrapper.innerHTML = `
+    <h3 style="margin:8px 0 6px 0;">${title}</h3>
+    <div style="overflow:auto">
+      ${el.outerHTML}
+    </div>
+  `;
+  return wrapper.innerHTML;
+}
+
+function chartsAsImagesHtml(){
+  const canvases = Array.from(document.querySelectorAll('.panel-charts canvas'));
+  if (canvases.length === 0) return '';
+  const blocks = canvases.map((cv, i)=>{
+    let data = '';
+    try {
+      const inst = (window.Chart && typeof Chart.getChart === 'function') ? Chart.getChart(cv) : null;
+      if (inst) {
+        // Asegurar tamaño no-cero aunque el panel esté oculto
+        let targetW = 900, targetH = 400;
+        try {
+          const t = (inst.config && inst.config.type) ? String(inst.config.type) : '';
+          if (t === 'doughnut' || t === 'pie') { targetW = 520; targetH = 520; }
+        } catch(_) {}
+        try {
+          // Desactivar animaciones y responsive para render determinista
+          if (inst.options) {
+            inst.options.animation = false;
+            inst.options.responsive = false;
+            inst.options.maintainAspectRatio = false;
+          }
+          inst.resize(targetW, targetH);
+          inst.update('none');
+          if (typeof inst.toBase64Image === 'function') {
+            data = inst.toBase64Image('image/png', 1.0);
+          }
+        } catch(_) {}
+        if (!data) {
+          // Fallback al canvas si la imagen del chart no se generó
+          if ((cv.width||0) === 0 || (cv.height||0) === 0) {
+            cv.setAttribute('width', String(targetW));
+            cv.setAttribute('height', String(targetH));
+          }
+          data = cv.toDataURL('image/png');
+        }
+      } else {
+        // Sin instancia Chart: intentar con el canvas directamente
+        if ((cv.width||0) === 0 || (cv.height||0) === 0) {
+          cv.setAttribute('width', '900');
+          cv.setAttribute('height', '400');
+        }
+        data = cv.toDataURL('image/png');
+      }
+    } catch(_) {}
+    if (!data) return '';
+    return `
+      <div style="page-break-inside: avoid; margin: 10px 0;">
+        <h3 style="margin:0 0 6px 0;">Gráfica ${i+1}</h3>
+        <img src="${data}" style="display:block; margin:8px auto 14px; max-width:100%; height:auto; border:1px solid #E5E7EB; border-radius:8px"/>
+      </div>
+    `;
+  }).join('');
+  return `<section class="print-charts">${blocks}</section>`;
+}
+
+function buildPrintableHtml(opts){
+  const { inventory, movements, alerts, charts } = opts||{};
+  const dateStr = new Date().toLocaleString();
+  // Usar logo absoluto y <base> para evitar rutas rotas
+  const baseHref = window.location.origin + '/';
+  const logo = '/imagenes/andamios.jpg';
+  const styles = `
+    <style>
+      @page { size: A4; margin: 12mm; }
+      * { box-sizing: border-box; }
+      body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; color:#111827; }
+      h1 { font-size: 18px; margin: 0 0 2px 0; }
+      h2 { font-size: 16px; margin: 12px 0 6px; }
+      h3 { font-size: 14px; margin: 10px 0 4px; }
+      .header { display:flex; align-items:center; gap:12px; border-bottom:2px solid #E5E7EB; padding-bottom:8px; margin-bottom:8px; }
+      .brand { display:flex; flex-direction:column; }
+      .meta { font-size: 12px; color:#6B7280 }
+      table { width:100%; border-collapse: collapse; font-size:12px; }
+      th, td { border:1px solid #E5E7EB; padding:6px 8px; text-align:left; }
+      thead th { background:#F3F4F6; }
+      section { margin: 10px 0; }
+      .footer { margin-top: 10px; font-size: 11px; color:#6B7280; text-align:center; }
+      .grid-2 { display:grid; grid-template-columns: 1fr; gap: 10px; }
+      @media print { .page-break { page-break-before: always; } }
+    </style>
+  `;
+  const header = `
+    <div class="header">
+      <img src="${logo}" alt="Andamios Torres" style="width:60px;height:60px;object-fit:contain"/>
+      <div class="brand">
+        <h1>Reporte del Dashboard</h1>
+        <div class="meta">Generado: ${dateStr}</div>
+      </div>
+    </div>
+  `;
+  let content = '';
+  if (inventory) content += cloneTableHtml('#realtimeInventoryTable', 'Inventario en tiempo real');
+  if (movements) content += cloneTableHtml('#recentMovementsTable', 'Movimientos recientes');
+  if (alerts) content += cloneTableHtml('.home-board .section.working .table', 'Alertas de stock');
+  if (charts) content += chartsAsImagesHtml();
+
+  const html = `<!DOCTYPE html>
+  <html lang="es">
+  <head>
+    <meta charset="utf-8"/>
+    <base href="${baseHref}">
+    ${styles}
+    <title>Impresión Dashboard</title>
+  </head>
+  <body>
+    ${header}
+    ${content || '<div class="meta">No seleccionaste secciones para imprimir.</div>'}
+    <div class="footer">Andamios Torres — Dashboard</div>
+    <script>window.addEventListener('load', function(){ setTimeout(function(){ window.print(); }, 150); });</script>
+  </body>
+  </html>`;
+  return html;
+}
+
+async function runPrint(){
+  const opts = {
+    inventory: !!optPrintInventory?.checked,
+    movements: !!optPrintMovements?.checked,
+    alerts: !!optPrintAlerts?.checked,
+    charts: !!optPrintCharts?.checked,
+  };
+  const restore = await ensureChartsReadyForCapture(opts);
+  const html = buildPrintableHtml(opts);
+  const w = window.open('', '_blank');
+  if (!w) { alert('Bloqueado por el navegador. Permite ventanas emergentes para imprimir.'); return; }
+  w.document.open();
+  w.document.write(html);
+  w.document.close();
+  // Cerrar modal en el dashboard
+  cerrarPrintModal();
+  // restaurar visibilidad
+  try { restore?.(); } catch(_) {}
+}
+
 // Estado
 let DASH_INVENTORY = [];
 let MOVEMENTS = [];
@@ -33,6 +249,18 @@ const elInvTableBody = document.querySelector('#realtimeInventoryTable tbody');
 const elMovTableBody = document.querySelector('#recentMovementsTable tbody');
 const elAlertsList = document.getElementById('alertsList');
 const elCount = document.getElementById('dashboardCount');
+
+// Print modal refs
+const printModal = document.getElementById('dash-print-modal');
+const printOpenBtn = document.getElementById('dash-print-open');
+const printCloseBtn = document.getElementById('dash-print-close');
+const printRunBtn = document.getElementById('dash-print-run');
+const printSaveBtn = document.getElementById('dash-save-pdf');
+const optPrintInventory = document.getElementById('print-opt-inventory');
+const optPrintMovements = document.getElementById('print-opt-movements');
+const optPrintAlerts = document.getElementById('print-opt-alerts');
+const optPrintCharts = document.getElementById('print-opt-charts');
+const printOpenDrawerBtn = document.getElementById('dash-print-open-drawer');
 
 // Board section refs (opcionales)
 const elBoardAlertsTbody = document.getElementById('board-alerts-tbody');
@@ -73,6 +301,13 @@ function stockSeverity(n) {
   return 'badge-stock-ok';
 }
 
+function getDesc(p){
+  return (
+    p.descripcion || p.nombre || p.nombre_material || p.descripcion_material ||
+    p.descripcion_producto || p.detalle || p.descripcion_larga || p.desc || ''
+  );
+}
+
 function renderInventory() {
   const q = (elSearch.value || '').toLowerCase();
   const cat = elCategory.value;
@@ -80,11 +315,12 @@ function renderInventory() {
   const loc = elLocation.classList.contains('hidden') ? '__all__' : elLocation.value;
 
   const filtered = DASH_INVENTORY.filter(p => {
-    if (cat !== '__all__' && inferirCategoria(p.descripcion) !== cat) return false;
+    const descText = getDesc(p);
+    if (cat !== '__all__' && inferirCategoria(descText) !== cat) return false;
     if (sup !== '__all__' && (p.proveedor||'') !== sup) return false;
     if (loc !== '__all__' && (p.ubicacion||'') !== loc) return false;
     if (q) {
-      const hay = (p.codigo_barras||'').toLowerCase().includes(q) || (p.descripcion||'').toLowerCase().includes(q);
+      const hay = (p.codigo_barras||'').toLowerCase().includes(q) || (descText||'').toLowerCase().includes(q);
       if (!hay) return false;
     }
     return true;
@@ -94,14 +330,15 @@ function renderInventory() {
   filtered.forEach(p => {
     const tr = document.createElement('tr');
     const sev = stockSeverity(Number(p.stock||0));
-    const desc = (p.descripcion||'').replace(/"/g, '&quot;');
+    const displayDescRaw = getDesc(p);
+    const desc = displayDescRaw.replace(/"/g, '&quot;');
     // Añadir clases por severidad a la fila
     if (sev === 'badge-stock-critical') tr.classList.add('row-critical');
     else if (sev === 'badge-stock-low') tr.classList.add('row-low');
     tr.innerHTML = `
       <td>${p.codigo_barras||''}</td>
-      <td title="${desc}" style="max-width: 360px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap">${p.descripcion||''}</td>
-      <td>${inferirCategoria(p.descripcion)}</td>
+      <td title="${desc}" style="max-width: 360px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap">${displayDescRaw}</td>
+      <td>${inferirCategoria(displayDescRaw)}</td>
       <td><span class="badge ${sev}">${Number(p.stock||0)}</span></td>
       <td>${p.tipo||''}</td>
       <td class="col-optional" data-col="proveedor">${p.proveedor||''}</td>
@@ -270,10 +507,22 @@ async function loadAlerts() {
     elBoardAlertsTbody.innerHTML = '';
     ALERTS.forEach(a => {
       const sev = (a.stock_actual <= 0) ? 'Crítico' : ((a.stock_actual <= a.stock_minimo) ? 'Bajo' : 'OK');
+      // Intentar obtener descripción directamente del objeto de alerta
+      let aDesc = a.descripcion || a.nombre || a.nombre_material || a.descripcion_material || a.descripcion_producto || a.detalle || a.desc || a.detalle_producto || '';
+      // Si no viene en la alerta, buscar el producto en el inventario por código y usar getDesc
+      if (!aDesc) {
+        const code = a.codigo_barras || a.codigo || a.code || '';
+        if (code && Array.isArray(DASH_INVENTORY)) {
+          const match = DASH_INVENTORY.find(p => (p.codigo_barras || '') === code);
+          if (match) {
+            try { aDesc = getDesc(match); } catch(_) {}
+          }
+        }
+      }
       const tr = document.createElement('tr');
       tr.innerHTML = `
         <td>${a.codigo_barras || ''}</td>
-        <td>${a.descripcion || a.nombre || ''}</td>
+        <td title="${(aDesc||'').replace(/"/g,'&quot;')}">${aDesc}</td>
         <td>${Number(a.stock_actual||0)}</td>
         <td>${Number(a.stock_minimo||0)}</td>
         <td>${sev}</td>
@@ -526,6 +775,12 @@ function stopPolling() { if (pollTimer) { clearInterval(pollTimer); pollTimer = 
   });
   scanBtn.addEventListener('click', abrirScanner);
   scanClose.addEventListener('click', cerrarScanner);
+  // impresión
+  printOpenBtn?.addEventListener('click', abrirPrintModal);
+  printOpenDrawerBtn?.addEventListener('click', abrirPrintModal);
+  printCloseBtn?.addEventListener('click', cerrarPrintModal);
+  printRunBtn?.addEventListener('click', runPrint);
+  printSaveBtn?.addEventListener('click', runSavePdf);
 
   // carga inicial
   Promise.all([

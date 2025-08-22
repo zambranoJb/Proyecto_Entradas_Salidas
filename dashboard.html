@@ -6,6 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Dashboard - Control de Inventario</title>
     <!-- Los enlaces a tus hojas de estilo se mantienen sin cambios -->
+    <link rel="icon" href="/favicon.ico" type="image/png" />
     <link rel="stylesheet" href="style.css" />
     <link rel="stylesheet" href="dashboard.css" />
 </head>
@@ -297,6 +298,73 @@
         </div>
     </div>
 
+    <!-- Modal de impresión -->
+    <div id="dash-print-modal" class="modal" aria-hidden="true">
+      <div class="modal-content">
+        <div class="modal-header">
+          <strong>Imprimir contenido</strong>
+          <button id="dash-print-close" type="button" class="btn btn-secondary modal-close">x</button>
+        </div>
+        <div class="modal-body">
+          <div class="muted" style="margin-bottom:8px">Selecciona qué deseas imprimir:</div>
+          <div class="print-options-grid">
+            <label class="print-option" for="print-opt-inventory">
+              <input type="checkbox" id="print-opt-inventory" checked>
+              <div class="card">
+                <div class="icon">
+                  <!-- Caja (inventario) -->
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 16V8a2 2 0 0 0-1-1.73L13 2.27a2 2 0 0 0-2 0L4 6.27A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
+                </div>
+                <div class="title">Inventario en tiempo real</div>
+                <div class="desc">Tabla completa con encabezados</div>
+              </div>
+            </label>
+
+            <label class="print-option" for="print-opt-movements">
+              <input type="checkbox" id="print-opt-movements">
+              <div class="card">
+                <div class="icon">
+                  <!-- Reloj/lista (movimientos) -->
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg>
+                </div>
+                <div class="title">Movimientos recientes</div>
+                <div class="desc">Últimas entradas y salidas</div>
+              </div>
+            </label>
+
+            <label class="print-option" for="print-opt-alerts">
+              <input type="checkbox" id="print-opt-alerts">
+              <div class="card">
+                <div class="icon">
+                  <!-- Campana/alerta -->
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+                </div>
+                <div class="title">Alertas de stock</div>
+                <div class="desc">Críticos y bajos</div>
+              </div>
+            </label>
+
+            <label class="print-option" for="print-opt-charts">
+              <input type="checkbox" id="print-opt-charts">
+              <div class="card">
+                <div class="icon">
+                  <!-- Gráficas -->
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><rect x="7" y="9" width="3" height="6"/><rect x="12" y="7" width="3" height="8"/><rect x="17" y="5" width="3" height="10"/></svg>
+                </div>
+                <div class="title">Gráficas</div>
+                <div class="desc">Visión general visual</div>
+              </div>
+            </label>
+          </div>
+          <div class="muted" style="font-size:.9rem; margin-top:8px">El formato usará márgenes y estilo similar al comprobante, solo para imprimir (no se guarda archivo).</div>
+        </div>
+        <div class="modal-footer" style="display:flex;gap:8px;justify-content:flex-end">
+          <button id="dash-save-pdf" class="btn btn-secondary" type="button">Guardar PDF</button>
+          <button id="dash-print-run" class="btn btn-primary" type="button">Generar y imprimir</button>
+        </div>
+      </div>
+    </div>
+
     <!-- Drawer lateral derecho -->
     <div id="dash-menu-backdrop"></div>
     <aside id="dash-side-drawer" aria-hidden="true">
@@ -315,6 +383,7 @@
           <button class="btn btn-secondary" data-target="movements">Movimientos recientes</button>
           <button class="btn btn-secondary" data-target="alerts">Alertas</button>
           <button class="btn btn-secondary" data-target="charts">Mostrar gráficas</button>
+          <button id="dash-print-open-drawer" class="btn btn-secondary" type="button">Imprimir</button>
         </div>
         <div class="drawer-user">
           <div class="drawer-name" id="dash-drawer-username">Usuario</div>
