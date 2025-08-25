@@ -65,7 +65,10 @@ app.post('/api/dashboard/guardar-pdf', autenticar, async (req, res) => {
             margin: { top: '12mm', right: '12mm', bottom: '12mm', left: '12mm' }
         });
 
-        res.json({ mensaje: 'PDF del dashboard guardado', ruta: filePath });
+        // Exponer URL pública servible por Express (ya sirve __dirname como estático)
+        const relPath = path.relative(__dirname, filePath).replace(/\\/g, '/');
+        const publicUrl = `/${relPath}`;
+        res.json({ mensaje: 'PDF del dashboard guardado', ruta: filePath, publicUrl });
     } catch (err) {
         console.error('Error generando PDF del dashboard:', err);
         res.status(500).json({ mensaje: 'Error al generar PDF del dashboard' });
@@ -204,7 +207,10 @@ app.post('/api/comprobantes/guardar-pdf', autenticar, async (req, res) => {
             margin: { top: '12mm', right: '12mm', bottom: '12mm', left: '12mm' }
         });
 
-        res.json({ mensaje: 'PDF guardado', ruta: filePath });
+        // Exponer URL pública servible por Express (ya sirve __dirname como estático)
+        const relPath = path.relative(__dirname, filePath).replace(/\\/g, '/');
+        const publicUrl = `/${relPath}`;
+        res.json({ mensaje: 'PDF guardado', ruta: filePath, publicUrl });
     } catch (err) {
         console.error('Error generando PDF del comprobante:', err);
         res.status(500).json({ mensaje: 'Error al generar PDF' });
@@ -232,7 +238,10 @@ app.post('/api/comprobantes/guardar', autenticar, async (req, res) => {
         const filename = `${safe}_${ts}.html`;
         const filePath = path.join(base, filename);
         await fs.promises.writeFile(filePath, html, 'utf8');
-        res.json({ mensaje: 'Comprobante guardado', ruta: filePath });
+        // Exponer URL pública servible por Express
+        const relPath = path.relative(__dirname, filePath).replace(/\\/g, '/');
+        const publicUrl = `/${relPath}`;
+        res.json({ mensaje: 'Comprobante guardado', ruta: filePath, publicUrl });
     } catch (err) {
         console.error('Error guardando comprobante:', err);
         res.status(500).json({ mensaje: 'Error al guardar comprobante' });
@@ -245,6 +254,85 @@ function getTableName(tipo) {
     if (tipo === 'renta') return 'inventory.inventario_renta';
     return null;
 }
+
+// Registrar movimiento con múltiples items: actualiza stock y registra cabecera/detalles
+app.post('/api/movimientos/registrar', autenticar, async (req, res) => {
+  const { folio, tipo_inventario, tipo_movimiento, origen, destino, cliente_proyecto, observaciones, items } = req.body || {};
+  try {
+    const tableName = getTableName(tipo_inventario);
+    const usuarioId = req.usuario?.id;
+    if (!tableName) return res.status(400).json({ mensaje: 'tipo_inventario inválido (venta|renta)' });
+    if (!['entrada','salida'].includes(tipo_movimiento)) return res.status(400).json({ mensaje: 'tipo_movimiento inválido (entrada|salida)' });
+    if (!Array.isArray(items) || items.length === 0) return res.status(400).json({ mensaje: 'items vacío' });
+
+    // Validar items
+    for (const it of items) {
+      const qty = Math.trunc(Number(it?.cantidad));
+      if (!it?.codigo_barras || !Number.isFinite(qty) || qty <= 0) {
+        return res.status(400).json({ mensaje: 'Cada item requiere codigo_barras y cantidad > 0' });
+      }
+    }
+
+    const client = await db.connect();
+    try {
+      await client.query('BEGIN');
+      const insMov = await client.query(
+        `INSERT INTO inventory.movimientos (folio, tipo_inventario, tipo_movimiento, usuario_id, origen, destino, cliente_proyecto, observaciones)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id, fecha`,
+        [folio || null, tipo_inventario, tipo_movimiento, usuarioId || null, origen || null, destino || null, cliente_proyecto || null, observaciones || null]
+      );
+      const movimientoId = insMov.rows[0].id;
+      const resultados = [];
+
+      for (const it of items) {
+        const codigo = it.codigo_barras;
+        const qty = Math.trunc(Number(it.cantidad));
+        // Bloquear fila para consistencia
+        const r0 = await client.query(`SELECT stock FROM ${tableName} WHERE codigo_barras = $1 FOR UPDATE`, [codigo]);
+        if (r0.rows.length === 0) {
+          throw new Error(`Producto no encontrado: ${codigo}`);
+        }
+        const stockAnterior = Number(r0.rows[0].stock) || 0;
+        let upd;
+        if (tipo_movimiento === 'salida') {
+          if (stockAnterior < qty) {
+            throw new Error(`Stock insuficiente para ${codigo}. Disponible: ${stockAnterior}, solicitado: ${qty}`);
+          }
+          upd = await client.query(`UPDATE ${tableName} SET stock = GREATEST(COALESCE(stock,0) - $1, 0) WHERE codigo_barras = $2 RETURNING stock`, [qty, codigo]);
+        } else {
+          upd = await client.query(`UPDATE ${tableName} SET stock = COALESCE(stock,0) + $1 WHERE codigo_barras = $2 RETURNING stock`, [qty, codigo]);
+        }
+        const nuevoStock = Number(upd.rows[0].stock) || 0;
+        await client.query(
+          `INSERT INTO inventory.movimiento_detalles (movimiento_id, codigo_barras, cantidad, stock_anterior, stock_nuevo)
+           VALUES ($1,$2,$3,$4,$5)`,
+          [movimientoId, codigo, qty, stockAnterior, nuevoStock]
+        );
+        resultados.push({ codigo_barras: codigo, cantidad: qty, stockAnterior, stockNuevo: nuevoStock });
+      }
+
+      await client.query('COMMIT');
+      client.release();
+
+      // Best-effort fuera de la transacción
+      try {
+        for (const r of resultados) {
+          await registrarTransaccion(usuarioId, r.codigo_barras, tipo_inventario, tipo_movimiento, r.stockAnterior, r.stockNuevo, observaciones);
+          await verificarAlertasStock(r.codigo_barras, tipo_inventario, r.stockNuevo);
+        }
+      } catch (_) {}
+
+      return res.json({ mensaje: 'Movimiento registrado', movimientoId, tipo_inventario, tipo_movimiento, items: resultados });
+    } catch (err) {
+      try { await client.query('ROLLBACK'); } catch (_) {}
+      client.release();
+      return res.status(400).json({ mensaje: err.message || 'Error en movimiento' });
+    }
+  } catch (error) {
+    console.error('Error en /api/movimientos/registrar:', error);
+    return res.status(500).json({ mensaje: 'Error en el servidor' });
+  }
+});
 
 // Ruta de login
 app.post('/api/auth/login', async (req, res) => {

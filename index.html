@@ -69,6 +69,7 @@
                 <div class="appbar-subtitle">Gestión en tiempo real de inventario (venta y renta)</div>
             </div>
             <div class="appbar-actions">
+                <button id="btn-labels" type="button" class="btn btn-secondary btn-small">Etiquetas</button>
                 <a href="dashboard.html" class="btn btn-secondary btn-small">Dashboard</a>
             </div>
         </div>
@@ -174,6 +175,53 @@
                     <button id="cerrar-scanner" type="button" class="btn btn-secondary modal-close">Cerrar</button>
                 </div>
                 <div id="scanner" class="scanner-box"></div>
+            </div>
+        </div>
+
+        <!-- Modal de etiquetas (QR / Código de barras) -->
+        <div id="labels-modal" class="modal" aria-hidden="true">
+            <div class="modal-content" style="max-width: 980px; width: 96vw;">
+                <div class="modal-header">
+                    <div class="modal-brand">
+                        <img src="imagenes/LOGO_ANDAMIOS_02.png" alt="Andamios Torres" class="modal-logo" />
+                        <strong class="modal-title">Generar e imprimir etiquetas</strong>
+                    </div>
+                    <button id="labels-close" type="button" class="btn btn-secondary modal-close">X</button>
+                </div>
+                <div class="modal-body">
+                    <div class="grid grid-2" style="gap: 12px; align-items: end;">
+                        <div class="form-group">
+                            <label for="labels-search">Buscar material</label>
+                            <input type="text" id="labels-search" placeholder="Código o descripción" />
+                        </div>
+                        <div class="form-group">
+                            <label for="labels-mode">Tipo de etiqueta</label>
+                            <select id="labels-mode" class="form-select">
+                                <option value="barcode" selected>Código de barras (Code128)</option>
+                                <option value="qr">Código QR</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label for="labels-size">Tamaño</label>
+                            <select id="labels-size" class="form-select">
+                                <option value="small">Pequeño</option>
+                                <option value="medium" selected>Mediano</option>
+                                <option value="large">Grande</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label for="labels-qty">Etiquetas por material</label>
+                            <input id="labels-qty" type="number" min="1" step="1" value="1" />
+                        </div>
+                    </div>
+                    <div class="panel" style="margin-top:12px">
+                        <h3 style="margin:0 0 8px 0;">Vista previa</h3>
+                        <div id="labels-container" class="labels-grid"></div>
+                    </div>
+                </div>
+                <div class="modal-footer" style="display:flex; gap:8px; justify-content:flex-end; margin-top:12px;">
+                    <button id="labels-print" type="button" class="btn btn-primary">Imprimir</button>
+                </div>
             </div>
         </div>
 
@@ -313,6 +361,8 @@
     </aside>
 
     <script src="https://unpkg.com/html5-qrcode"></script>
+    <!-- QRCode se carga dinámicamente por script.js mediante ensureQRCodeLoaded(), con prioridad a ./vendor/qrcode.min.js -->
+    <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
     <script src="script.js?v=2"></script>
     <script>

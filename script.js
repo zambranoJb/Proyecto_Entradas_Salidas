@@ -28,6 +28,16 @@ const multiSection = document.getElementById('multi-section');
 // Scanner
 const scannerModal = document.getElementById('scanner-modal');
 const cerrarScannerBtn = document.getElementById('cerrar-scanner');
+// Etiquetas
+const btnLabels = document.getElementById('btn-labels');
+const labelsModal = document.getElementById('labels-modal');
+const labelsCloseBtn = document.getElementById('labels-close');
+const labelsSearch = document.getElementById('labels-search');
+const labelsMode = document.getElementById('labels-mode');
+const labelsSize = document.getElementById('labels-size');
+const labelsQty = document.getElementById('labels-qty');
+const labelsContainer = document.getElementById('labels-container');
+const labelsPrintBtn = document.getElementById('labels-print');
 let html5QrCode = null;
 let inputCodigoActivo = null; // input que recibirá el valor escaneado
 
@@ -76,8 +86,10 @@ async function guardarComprobantePDFServidor(html, movTipo, fechaIso, folio) {
             headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
             body: JSON.stringify({ html, tipo: movTipo, fechaIso, folio })
         });
-        return resp.ok;
-    } catch (_) { return false; }
+        if (!resp.ok) return { ok: false };
+        const data = await resp.json().catch(() => ({}));
+        return { ok: true, publicUrl: data && data.publicUrl };
+    } catch (_) { return { ok: false }; }
 }
 function cerrarMiniModal(modal) {
     if (!modal) return;
@@ -440,6 +452,22 @@ loginForm.addEventListener('submit', async (e) => {
 
 // Cambiar de modo
 
+// Tooltips breves para botones de modo (sin cambiar HTML)
+(() => {
+  try {
+    if (btnModoSimple && !btnModoSimple.dataset.tip) {
+      btnModoSimple.classList.add('has-tip');
+      btnModoSimple.setAttribute('data-tip', 'Un solo material por operación');
+      btnModoSimple.setAttribute('aria-label', 'Modo simple: un material');
+    }
+    if (btnModoMultiple && !btnModoMultiple.dataset.tip) {
+      btnModoMultiple.classList.add('has-tip');
+      btnModoMultiple.setAttribute('data-tip', 'Varios materiales en una sola operación');
+      btnModoMultiple.setAttribute('aria-label', 'Modo múltiple: varios materiales');
+    }
+  } catch (_) { /* noop */ }
+})();
+
 btnModoSimple?.addEventListener('click', () => mostrarModo('simple'));
 btnModoMultiple?.addEventListener('click', () => mostrarModo('multiple'));
 
@@ -449,6 +477,36 @@ function marcarBotonActivo(modo) {
     btnModoSimple.classList.toggle('active', modo === 'simple');
     btnModoMultiple.classList.toggle('active', modo === 'multiple');
 }
+
+// ===== Tooltips suaves para inputs/selects =====
+function applySoftTip(el, text) {
+  try {
+    if (!el) return;
+    // Si es un select mejor usar su display del select custom si existe
+    const display = el.closest?.('.cselect-wrapper')?.querySelector?.('.cselect-display');
+    let target = display || el;
+    // En inputs/select/textarea nativos, los pseudo-elementos pueden no mostrarse.
+    // En ese caso, usar el contenedor padre como ancla del tooltip.
+    if (!display && (/^(INPUT|SELECT|TEXTAREA)$/).test(el.tagName)) {
+      const parent = el.parentElement;
+      if (parent) target = parent;
+    }
+    if (!target) return;
+    if (!target.classList.contains('has-tip')) target.classList.add('has-tip');
+    if (!target.classList.contains('tip-soft')) target.classList.add('tip-soft');
+    if (!target.dataset.tip) target.setAttribute('data-tip', text);
+    if (!target.getAttribute('aria-label')) target.setAttribute('aria-label', text);
+  } catch(_) {}
+}
+
+// Asignar a filtros principales
+applySoftTip(document.getElementById('inventorySearch'), 'Buscar por código o descripción');
+applySoftTip(document.getElementById('inventoryCategory'), 'Filtra por categoría');
+applySoftTip(document.getElementById('inventoryStock'), 'Filtra por stock/estado');
+
+// Asignar en controles del modo simple
+applySoftTip(typeof inputCodigoSingle !== 'undefined' ? inputCodigoSingle : document.getElementById('codigo_barras'), 'Código o descripción del material');
+applySoftTip(document.getElementById('tipo_material'), 'Selecciona el tipo de material');
 
 function mostrarModo(modo) {
     if (modo === 'simple') {
@@ -627,12 +685,21 @@ function crearElementoFila() {
     const datalist = fila.querySelector(`#${CSS.escape(dlId)}`);
     const selectTipoInv = fila.querySelector('.tipo-inventario');
     const selectOperacion = fila.querySelector('.tipo-operacion');
+    const inputCantidad = fila.querySelector('.cantidad');
     const infoStock = fila.querySelector('.info-stock');
     const cardInline = fila.querySelector('.inline-card');
 
     // Mejorar UI de selects (custom) en filas dinámicas
     enhanceSelect(selectOperacion);
     enhanceSelect(selectTipoInv);
+
+    // Tooltips suaves para controles de la fila
+    try {
+        applySoftTip(inputCodigo, 'Código o descripción');
+        applySoftTip(selectOperacion, 'Elige si es entrada o salida');
+        applySoftTip(selectTipoInv, 'Selecciona el tipo de material');
+        applySoftTip(inputCantidad, 'Cantidad (entero)');
+    } catch(_) {}
 
     // Marcar wrappers para layout (operación y tipo) en la misma fila
     try {
@@ -1144,100 +1211,171 @@ movCancelBtn?.addEventListener('click', cerrarModalMovimientos);
 
 movConfirmBtn?.addEventListener('click', async () => {
     if (!MOV_CTX || !Array.isArray(MOV_CTX.items) || MOV_CTX.items.length === 0) { cerrarModalMovimientos(); return; }
+    movConfirmBtn.disabled = true;
     try {
-        movConfirmBtn.disabled = true;
-        if (MOV_CTX.contexto === 'simple') {
-            const op = MOV_CTX.items[0].operacion;
-            await actualizarStockSingle(op);
+        // 1) Enviar movimientos al backend en grupos transaccionales
+        const resultResumen = await registrarMovimientosTransaccional(MOV_CTX.items);
+
+        // 2) Confirmar si desea imprimir
+        const deseaImprimir = await confirmarImpresionModal();
+        if (deseaImprimir) {
+            // Abrir placeholders inmediatamente (gesto del usuario) para evitar bloqueos en iOS/Android
+            const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent || '');
+            const placeholderWins = [];
+            if (isMobile) {
+                try {
+                    // Hasta 2 comprobantes (E y S). Abrimos 2 placeholders y usaremos los necesarios
+                    placeholderWins.push(window.open('about:blank', '_blank'));
+                    placeholderWins.push(window.open('about:blank', '_blank'));
+                } catch(_) {}
+            }
             try {
-                // Abrir modal de impresión de inmediato, pero NO mostrar toast aún
-                const decisionImpresionPromise = confirmarImpresionModal();
+                // 3) Construir datos y HTML de comprobante
                 const base = construirDatosComprobante();
-                const hayS = base.items.some(it => it.operacion === 'salida');
-                const hayE = base.items.some(it => it.operacion === 'entrada');
-                // Guardado: si mixto, generamos dos comprobantes; si no, uno
-                if (hayS && hayE) {
-                    const dataS = datosPorTipoOperacion(base, 'salida');
-                    if (dataS.items.length) {
-                        const htmlS = construirHTMLComprobante(dataS);
-                        const folS = base.folio + '-S';
-                        const okS = await guardarComprobantePDFServidor(htmlS, 'salida', base.fechaIso, folS);
-                        if (!okS) await guardarComprobanteServidor(htmlS, 'salida', base.fechaIso, folS);
+                const htmlFull = construirHTMLComprobante(base);
+                const movTipo = determinarTipoMovimiento(base.items);
+
+                // 3.1) Guardar PDF(s) y recolectar URLs públicas para móviles
+                const pdfUrls = [];
+                if (movTipo === 'movimiento') {
+                    const dataEntrada = datosPorTipoOperacion(base, 'entrada');
+                    const dataSalida = datosPorTipoOperacion(base, 'salida');
+                    if ((dataEntrada.items || []).length > 0) {
+                        const htmlE = construirHTMLComprobante(dataEntrada);
+                        const rE = await guardarComprobantePDFServidor(htmlE, 'entrada', base.fechaIso, base.folio + '-E');
+                        if (rE && rE.ok && rE.publicUrl) pdfUrls.push(rE.publicUrl);
                     }
-                    const dataE = datosPorTipoOperacion(base, 'entrada');
-                    if (dataE.items.length) {
-                        const htmlE = construirHTMLComprobante(dataE);
-                        const folE = base.folio + '-E';
-                        const okE = await guardarComprobantePDFServidor(htmlE, 'entrada', base.fechaIso, folE);
-                        if (!okE) await guardarComprobanteServidor(htmlE, 'entrada', base.fechaIso, folE);
+                    if ((dataSalida.items || []).length > 0) {
+                        const htmlS = construirHTMLComprobante(dataSalida);
+                        const rS = await guardarComprobantePDFServidor(htmlS, 'salida', base.fechaIso, base.folio + '-S');
+                        if (rS && rS.ok && rS.publicUrl) pdfUrls.push(rS.publicUrl);
                     }
                 } else {
-                    const html = construirHTMLComprobante(base);
-                    const movTipo = determinarTipoMovimiento(base.items);
-                    const okPdf = await guardarComprobantePDFServidor(html, movTipo, base.fechaIso, base.folio);
-                    if (!okPdf) await guardarComprobanteServidor(html, movTipo, base.fechaIso, base.folio);
+                    const r = await guardarComprobantePDFServidor(htmlFull, movTipo, base.fechaIso, base.folio);
+                    if (r && r.ok && r.publicUrl) pdfUrls.push(r.publicUrl);
                 }
-                // Esperar decisión del usuario y luego imprimir si procede
-                const desea = await decisionImpresionPromise;
-                if (desea) {
-                    if (hayS && hayE) {
-                        // Imprimir ambos por separado: primero salidas, luego entradas
-                        const htmlS = construirHTMLComprobante(datosPorTipoOperacion(base, 'salida'));
-                        imprimirComprobanteDesdeHTML(htmlS);
-                        // pequeña pausa antes del segundo
-                        await new Promise(r => setTimeout(r, 800));
-                        const htmlE = construirHTMLComprobante(datosPorTipoOperacion(base, 'entrada'));
-                        imprimirComprobanteDesdeHTML(htmlE);
-                    } else {
-                        const htmlPrint = construirHTMLComprobante(base);
-                        imprimirComprobanteDesdeHTML(htmlPrint);
-                    }
-                }
-                // Mostrar toast de confirmación DESPUÉS de que el usuario haya elegido
-                mostrarToastCheck('Movimiento registrado');
-            } catch(_) {}
-            cerrarModalMovimientos();
-        } else {
-            // Abrir modal de impresión de inmediato, pero NO mostrar toast aún
-            const decisionImpresionPromise = confirmarImpresionModal();
-            await procesarMovimientosBatch(MOV_CTX.items);
-            try {
-                const base = construirDatosComprobante();
-                const hayS = base.items.some(it => it.operacion === 'salida');
-                const hayE = base.items.some(it => it.operacion === 'entrada');
-                if (hayS && hayE) {
-                    const dataS = datosPorTipoOperacion(base, 'salida');
-                    if (dataS.items.length) {
-                        const htmlS = construirHTMLComprobante(dataS);
-                        const folS = base.folio + '-S';
-                        const okS = await guardarComprobantePDFServidor(htmlS, 'salida', base.fechaIso, folS);
-                        if (!okS) await guardarComprobanteServidor(htmlS, 'salida', base.fechaIso, folS);
-                    }
-                    const dataE = datosPorTipoOperacion(base, 'entrada');
-                    if (dataE.items.length) {
-                        const htmlE = construirHTMLComprobante(dataE);
-                        const folE = base.folio + '-E';
-                        const okE = await guardarComprobantePDFServidor(htmlE, 'entrada', base.fechaIso, folE);
-                        if (!okE) await guardarComprobanteServidor(htmlE, 'entrada', base.fechaIso, folE);
+
+                // 3.2) En móviles, cargar PDFs en placeholders; si no hay, fallback a impresión HTML
+                if (isMobile && pdfUrls.length > 0) {
+                    const origin = window.location.origin.replace(/\/$/, '');
+                    pdfUrls.forEach((u, i) => {
+                        const abs = /^https?:\/\//i.test(u) ? u : `${origin}${u.startsWith('/') ? '' : '/'}${u}`;
+                        const w = placeholderWins[i];
+                        if (w && !w.closed) {
+                            try { w.location.href = abs; w.focus(); } catch(_) {}
+                        } else {
+                            // Si el placeholder falló, intento abrir directo como último recurso
+                            try { window.open(abs, '_blank', 'noopener'); } catch(_) {}
+                        }
+                    });
+                    // Cerrar placeholders sobrantes si se abrieron 2 y solo hay 1 URL
+                    if (placeholderWins.length > pdfUrls.length) {
+                        for (let j = pdfUrls.length; j < placeholderWins.length; j++) {
+                            try { if (placeholderWins[j] && !placeholderWins[j].closed) placeholderWins[j].close(); } catch(_) {}
+                        }
                     }
                 } else {
-                    const html = construirHTMLComprobante(base);
-                    const movTipo = determinarTipoMovimiento(base.items);
-                    const okPdf = await guardarComprobantePDFServidor(html, movTipo, base.fechaIso, base.folio);
-                    if (!okPdf) await guardarComprobanteServidor(html, movTipo, base.fechaIso, base.folio);
+                    imprimirComprobanteDesdeHTML(htmlFull);
                 }
-                const htmlPrint = construirHTMLComprobante(base);
-                const desea = await decisionImpresionPromise;
-                if (desea) { imprimirComprobanteDesdeHTML(htmlPrint); }
-                // Mostrar toast de confirmación DESPUÉS de que el usuario haya elegido
-                mostrarToastCheck('Movimiento registrado');
-            } catch(_) {}
-            cerrarModalMovimientos();
+            } catch (e) {
+                console.warn('Fallo preparando impresión, uso HTML como respaldo:', e);
+                try {
+                    const base = construirDatosComprobante();
+                    const htmlFull = construirHTMLComprobante(base);
+                    imprimirComprobanteDesdeHTML(htmlFull);
+                } catch(_) {}
+            }
         }
+
+        // 4) Mensaje final y refrescar inventario
+        const resumen = resultResumen || 'Movimiento registrado';
+        mensajeEstado.textContent = resumen;
+        mostrarToastCheck(resumen);
+        try { loadInventory(); } catch(_){}
+    } catch(_) {
+        // ya se informó mediante mensajes arriba cuando corresponde
     } finally {
+        cerrarModalMovimientos();
         movConfirmBtn.disabled = false;
     }
 });
+
+// Enviar movimientos agrupados al endpoint transaccional /api/movimientos/registrar
+async function registrarMovimientosTransaccional(items) {
+    if (!Array.isArray(items) || items.length === 0) return '';
+    // Agrupar por (tipo_inventario, tipo_movimiento)
+    const grupos = new Map(); // key: `${tipo}|${op}` => items
+    for (const it of items) {
+        const tipo = it.tipo;
+        const op = it.operacion;
+        if (!tipo || !op) continue;
+        const key = `${tipo}|${op}`;
+        if (!grupos.has(key)) grupos.set(key, []);
+        grupos.get(key).push(it);
+    }
+
+    // Metadatos desde el modal
+    const destinoVal = movDestino?.value || '';
+    const motivoVal = movMotivo?.value || '';
+    const conductorVal = movConductor?.value || '';
+    const placasVal = movPlacas?.value || '';
+    const base = construirDatosComprobante();
+    const folio = base.folio; // Reutilizamos folio local
+
+    let okTotal = 0, errTotal = 0;
+    for (const [key, lista] of grupos.entries()) {
+        const [tipo_inventario, tipo_movimiento] = key.split('|');
+        const payload = construirPayloadMovimiento(folio, tipo_inventario, tipo_movimiento, destinoVal, motivoVal, conductorVal, placasVal, lista);
+        try {
+            const resp = await fetch('/api/movimientos/registrar', {
+                method: 'POST',
+                headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+                body: JSON.stringify(payload)
+            });
+            if (resp.ok) {
+                okTotal++;
+            } else {
+                errTotal++;
+                const data = await safeJson(resp);
+                console.warn('Error grupo', key, data);
+            }
+        } catch (e) {
+            console.error('Fallo grupo', key, e);
+            errTotal++;
+        }
+    }
+    if (grupos.size <= 1) return okTotal === 1 && errTotal === 0 ? 'Movimiento registrado' : 'Error al registrar movimiento';
+    return `Movimientos: ${okTotal} grupo(s) OK, ${errTotal} con error`;
+}
+
+function construirPayloadMovimiento(folio, tipo_inventario, tipo_movimiento, destinoInput, motivo, conductor, placas, items) {
+    // Mapear destino/origen según operación
+    let origen = null, destino = null;
+    if (tipo_movimiento === 'salida') destino = destinoInput || null; else origen = destinoInput || null;
+    const obsParts = [];
+    if (motivo) obsParts.push(`Motivo: ${motivo}`);
+    if (conductor) obsParts.push(`Conductor: ${conductor}`);
+    if (placas) obsParts.push(`Placas: ${placas}`);
+    const observaciones = obsParts.join(' | ') || null;
+    const itemsMapped = (items || []).map(it => ({
+        codigo_barras: it.codigoBarras,
+        cantidad: Math.trunc(Number(it.cantidad) || 0)
+    })).filter(x => x.codigo_barras && x.cantidad > 0);
+    return {
+        folio,
+        tipo_inventario,
+        tipo_movimiento,
+        origen,
+        destino,
+        cliente_proyecto: null,
+        observaciones,
+        items: itemsMapped
+    };
+}
+
+async function safeJson(resp) {
+    try { return await resp.json(); } catch(_) { return null; }
+}
 
 function construirDatosComprobante() {
     // Usuario
@@ -1392,42 +1530,106 @@ async function guardarComprobanteServidor(html, movTipo, fechaIso, folio) {
 }
 
 function imprimirComprobanteDesdeHTML(html) {
-    // Crear iframe oculto para evitar bloqueos de popups
+    // Crear iframe para impresión. En móviles iOS/Android, debe tener tamaño para renderizar layout correctamente.
     const iframe = document.createElement('iframe');
     iframe.style.position = 'fixed';
-    iframe.style.right = '0';
-    iframe.style.bottom = '0';
-    iframe.style.width = '0';
-    iframe.style.height = '0';
+    iframe.style.top = '0';
+    iframe.style.left = '0';
     iframe.style.border = '0';
+    iframe.style.zIndex = '-1';
+    const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent || '');
+    // Mantenerlo fuera de la vista pero con tamaño real en móviles
+    if (isMobile) {
+        iframe.style.width = '100vw';
+        iframe.style.height = '100vh';
+        iframe.style.opacity = '0';
+        iframe.style.pointerEvents = 'none';
+    } else {
+        iframe.style.width = '0';
+        iframe.style.height = '0';
+        iframe.style.visibility = 'hidden';
+    }
     document.body.appendChild(iframe);
     const doc = iframe.contentWindow?.document || iframe.contentDocument;
     if (!doc) { alert('No se pudo preparar el documento para imprimir.'); try { iframe.remove(); } catch(_){} return; }
     doc.open();
-    // Inyectar <base href> para que rutas relativas (imagenes/, css) se resuelvan contra el origen
-    const origin = (window.location && window.location.origin) ? window.location.origin : '';
-    let htmlWithBase = html;
-    try {
-        if (/<head[^>]*>/i.test(htmlWithBase)) {
-            htmlWithBase = htmlWithBase.replace(/<head([^>]*)>/i, `<head$1><base href="${origin}/">`);
-        } else if (/<html[^>]*>/i.test(htmlWithBase)) {
-            htmlWithBase = htmlWithBase.replace(/<html([^>]*)>/i, `<html$1><head><base href="${origin}/"></head>`);
+    // Asegurar documento completo con <base> y estilos de impresión robustos
+    const baseHref = window.location.origin + '/';
+    const hasHtmlTag = /<html[\s\S]*?>/i.test(html);
+    const hasHeadTag = /<head[\s\S]*?>/i.test(html);
+    const hasBodyTag = /<body[\s\S]*?>/i.test(html);
+    const baseTag = `<base href="${baseHref}">`;
+    const printStyles = `
+      <style>
+        @page { size: A4 portrait; margin: 10mm; }
+        html, body { height: auto !important; }
+        body { font-family: Inter, Arial, sans-serif; -webkit-print-color-adjust: exact; print-color-adjust: exact; color: #111827; background: #ffffff; }
+        .table-container { overflow: visible !important; }
+        table { width: 100%; border-collapse: collapse; }
+        thead { display: table-header-group; }
+        tfoot { display: table-footer-group; }
+        th, td { border: 1px solid #e5e7eb; padding: 6px 8px; font-size: 12px; }
+        tr, td, th { break-inside: avoid; page-break-inside: avoid; }
+        img { max-width: 100%; height: auto; page-break-inside: avoid; }
+        .print-root { width: 100%; }
+        @media print {
+          body { margin: 0; }
+        }
+      </style>`;
+    let htmlDoc = html;
+    if (!hasHtmlTag) {
+        const head = `${baseTag}${printStyles}`;
+        const body = hasBodyTag ? html : `<div class=\"print-root\">${html}</div>`;
+        htmlDoc = `<!doctype html><html><head>${head}</head><body>${body}</body></html>`;
+    } else {
+        let ensured = html;
+        // Inyectar <head> si falta
+        if (!hasHeadTag) {
+            ensured = ensured.replace(/<html(.*?)>/i, (m) => `${m}<head>${baseTag}${printStyles}</head>`);
         } else {
-            // Si es fragmento, envolver básico con base
-            htmlWithBase = `<!DOCTYPE html><html><head><base href="${origin}/"></head><body>${htmlWithBase}</body></html>`;
+            ensured = ensured.replace(/<head(.*?)>/i, (m) => `${m}${baseTag}${printStyles}`);
+        }
+        htmlDoc = ensured;
+    }
+    // Garantizar <base href>
+    let htmlWithBase = htmlDoc;
+    try {
+        if (!/\<base\s+href\=/i.test(htmlDoc)) {
+            htmlWithBase = htmlDoc.replace(/<head(.*?)>/i, (m) => `${m}${baseTag}`);
         }
     } catch(_) {}
-    // Inyectar script de impresión
-    const withPrint = htmlWithBase.replace('</body>', '<script>window.onload=function(){setTimeout(function(){window.print();},150);}<\/script></body>');
+    // Esperar imágenes/recursos y lanzar impresión
+    const printScript = `
+      <script>
+        (function(){
+          function waitImages(){
+            var imgs = Array.prototype.slice.call(document.images||[]);
+            if (imgs.length === 0) return Promise.resolve();
+            return Promise.all(imgs.map(function(img){
+              return img.complete ? Promise.resolve() : new Promise(function(res){ img.onload = res; img.onerror = res; });
+            }));
+          }
+          function go(){
+            setTimeout(function(){ try { window.focus(); } catch(e){} try { window.print(); } catch(e){} }, 200);
+          }
+          if (document.readyState === 'complete' || document.readyState === 'interactive') {
+            waitImages().then(go);
+          } else {
+            window.addEventListener('load', function(){ waitImages().then(go); });
+          }
+        })();
+      <\/script>`;
+    const withPrint = htmlWithBase.replace('</body>', printScript + '</body>');
     doc.write(withPrint);
     try { doc.close(); } catch(_) {}
     const iw = iframe.contentWindow;
     const removeIframe = ()=> { try { iframe.remove(); } catch(_){} };
     if (iw) {
         iw.onafterprint = removeIframe;
-        setTimeout(removeIframe, 3000);
+        // Fallback por si onafterprint no dispara en iOS
+        setTimeout(removeIframe, 5000);
     } else {
-        setTimeout(removeIframe, 1500);
+        setTimeout(removeIframe, 2000);
     }
 }
 
@@ -1852,32 +2054,336 @@ function abrirScanner() {
         alert('Biblioteca de escaneo no cargada. Verifica tu conexión.');
         return;
     }
-    scannerModal.classList.add('show');
-
-    const config = { fps: 10, qrbox: 250 }; // qrbox también sirve para códigos 1D con buena luz
-    html5QrCode = new Html5Qrcode('scanner');
-    html5QrCode.start({ facingMode: 'environment' }, config, (decodedText) => {
-        if (inputCodigoActivo) {
-            inputCodigoActivo.value = decodedText;
-            inputCodigoActivo.dispatchEvent(new Event('change'));
+    try {
+        scannerModal.classList.add('show');
+        const scannerBox = document.getElementById('scanner');
+        if (scannerBox) {
+            scannerBox.innerHTML = '<div style="padding:12px;color:#555">Inicializando cámara…</div>';
         }
-        cerrarScanner();
-    }).catch((err) => {
-        console.error('No se pudo iniciar la cámara:', err);
-    });
+
+        const config = { fps: 10, qrbox: 250 };
+
+        Html5Qrcode.getCameras().then((devices) => {
+            if (!devices || devices.length === 0) {
+                if (scannerBox) {
+                    scannerBox.innerHTML = '<div style="padding:12px;color:#a00">No se detectó ninguna cámara en este dispositivo.</div>';
+                }
+                return;
+            }
+
+            const cameraId = selectBestCamera(devices);
+            html5QrCode = new Html5Qrcode('scanner');
+            html5QrCode.start(cameraId, config, (decodedText) => {
+                if (inputCodigoActivo) {
+                    inputCodigoActivo.value = decodedText;
+                    inputCodigoActivo.dispatchEvent(new Event('change'));
+                }
+                cerrarScanner();
+            }).catch((err) => {
+                console.error('No se pudo iniciar la cámara:', err);
+                if (scannerBox) {
+                    const msg = typeof err === 'string' ? err : (err && err.message) || 'Error desconocido';
+                    scannerBox.innerHTML = '<div style="padding:12px;color:#a00">No se pudo iniciar la cámara.\n\
+Posibles causas: permiso bloqueado, cámara en uso u origen no seguro.\n\
+Sugerencias: habilita el permiso en el candado del navegador, cierra otras apps que usen la cámara, o usa HTTPS para móviles.</div>';
+                }
+            });
+        }).catch((err) => {
+            console.error('Error al obtener cámaras:', err);
+            if (scannerBox) {
+                scannerBox.innerHTML = '<div style="padding:12px;color:#a00">No fue posible enumerar las cámaras. Revisa permisos del navegador.</div>';
+            }
+        });
+    } catch (e) {
+        console.error('Fallo inesperado al abrir el escáner:', e);
+    }
+}
+
+function selectBestCamera(devices) {
+    // Preferir cámara trasera/externa si se puede inferir por la etiqueta
+    const LOWER = (s) => (s || '').toLowerCase();
+    const isBack = (label) => {
+        const l = LOWER(label);
+        return l.includes('back') || l.includes('rear') || l.includes('environment') || l.includes('trase') || l.includes('extern');
+    };
+    let chosen = devices.find(d => isBack(d.label));
+    if (!chosen) chosen = devices[0];
+    return chosen.id || chosen.deviceId || chosen.cameraId;
 }
 
 function cerrarScanner() {
+    const scannerBox = document.getElementById('scanner');
     if (html5QrCode) {
         html5QrCode.stop().then(() => {
             html5QrCode.clear();
             html5QrCode = null;
         }).catch((err) => console.warn('Error al detener cámara', err));
     }
+    if (scannerBox) { scannerBox.innerHTML = ''; }
     scannerModal.classList.remove('show');
 }
 
 cerrarScannerBtn.addEventListener('click', cerrarScanner);
+
+// ---------- Interfaz de Etiquetas (QR / Code128) ----------
+// Helpers para carga diferida de librerías externas
+function loadScriptOnce(id, src, timeoutMs = 8000) {
+    return new Promise((resolve, reject) => {
+        if (document.getElementById(id)) {
+            // Ya insertado; esperar a que esté disponible en el próximo tick
+            setTimeout(resolve, 0);
+            return;
+        }
+        const s = document.createElement('script');
+        s.id = id;
+        s.src = src;
+        s.async = true;
+        let done = false;
+        const t = setTimeout(() => {
+            if (done) return;
+            done = true;
+            s.remove();
+            reject(new Error('Timeout cargando ' + src));
+        }, timeoutMs);
+        s.onload = () => { if (!done) { done = true; clearTimeout(t); resolve(); } };
+        s.onerror = () => { if (!done) { done = true; clearTimeout(t); reject(new Error('No se pudo cargar ' + src)); } };
+        document.head.appendChild(s);
+    });
+}
+
+let QRCodeEnsurePromise = null;
+function ensureQRCodeLoaded() {
+    if (window.QRCode) {
+        return Promise.resolve();
+    }
+    if (!QRCodeEnsurePromise) {
+        const sources = [
+            // Prioridad: archivos locales del proyecto (sin depender de internet)
+            { id: 'lib-qrcode-local',        src: './vendor/qrcode.min.js' },
+            { id: 'lib-qrcode-node-mod',     src: './node_modules/qrcode/build/qrcode.min.js' },
+            // CDNs como respaldo
+            { id: 'lib-qrcode-jsdelivr',     src: 'https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js' },
+            { id: 'lib-qrcode-unpkg',        src: 'https://unpkg.com/qrcode@1.5.3/build/qrcode.min.js' },
+            { id: 'lib-qrcode-cdnjs',        src: 'https://cdnjs.cloudflare.com/ajax/libs/qrcode/1.5.0/qrcode.min.js' }
+        ];
+        const tryNext = (idx) => {
+            if (window.QRCode) return Promise.resolve();
+            if (idx >= sources.length) return Promise.reject(new Error('No se pudo cargar QRCode desde los CDNs disponibles'));
+            const { id, src } = sources[idx];
+            return loadScriptOnce(id, src).then(() => {
+                if (window.QRCode) return;
+                return tryNext(idx + 1);
+            }).catch(() => tryNext(idx + 1));
+        };
+        QRCodeEnsurePromise = tryNext(0).catch((e) => {
+            console.warn('Fallo al cargar QRCode desde todos los CDNs:', e);
+            throw e;
+        });
+    }
+    return QRCodeEnsurePromise;
+}
+btnLabels?.addEventListener('click', async () => {
+    if (!labelsModal) return;
+    // Accesibilidad: asegurar que no esté aria-hidden ni inert antes de enfocar
+    labelsModal.classList.add('show');
+    labelsModal.setAttribute('aria-hidden', 'false');
+    labelsModal.removeAttribute('inert');
+    // Asegurar inventario en memoria antes de renderizar
+    try {
+        if (!Array.isArray(INVENTORY_CACHE) || INVENTORY_CACHE.length === 0) {
+            await loadInventory();
+        }
+    } catch(_){}
+    // Intentar precargar QRCode en segundo plano para evitar errores al cambiar a modo QR
+    ensureQRCodeLoaded().catch(()=>{});
+    // precargar listado completo en preview (limitado) si no hay búsqueda
+    renderLabelsPreview(buildLabelDataset(labelsSearch?.value || ''));
+    // Mover foco a la búsqueda para evitar warning de foco en elemento oculto
+    setTimeout(() => { try { labelsSearch?.focus(); } catch(_){} }, 0);
+});
+
+labelsCloseBtn?.addEventListener('click', () => {
+    if (!labelsModal) return;
+    labelsModal.classList.remove('show');
+    labelsModal.setAttribute('aria-hidden', 'true');
+    labelsModal.setAttribute('inert', '');
+    if (labelsContainer) labelsContainer.innerHTML = '';
+    // Devolver foco al botón que abrió la modal
+    try { btnLabels?.focus(); } catch(_){}
+});
+
+labelsSearch?.addEventListener('input', debounce(() => {
+    renderLabelsPreview(buildLabelDataset(labelsSearch.value));
+}, 250));
+
+labelsMode?.addEventListener('change', () => renderLabelsPreview(buildLabelDataset(labelsSearch?.value || '')));
+labelsSize?.addEventListener('change', () => renderLabelsPreview(buildLabelDataset(labelsSearch?.value || '')));
+labelsQty?.addEventListener('change', () => renderLabelsPreview(buildLabelDataset(labelsSearch?.value || '')));
+
+labelsPrintBtn?.addEventListener('click', () => {
+    if (!labelsContainer) return;
+    const win = window.open('', 'print_labels');
+    if (!win) return;
+    const baseHref = window.location.origin + '/';
+    const styles = `
+      <style>
+      @page { margin: 10mm; }
+      body { font-family: Inter, Arial, sans-serif; }
+      .labels-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px,1fr)); gap: 8px; }
+      .label-card { border: 1px solid #e5e7eb; padding: 8px; border-radius: 6px; text-align:center; }
+      .lbl-title { font-weight:600; font-size:12px; margin:4px 0 6px 0; }
+      .lbl-code { font-size:10px; color:#374151; margin-top:6px; }
+      svg, canvas, img { max-width: 100%; height: auto; }
+      </style>`;
+    win.document.write(`<!doctype html><html><head><base href="${baseHref}">${styles}</head><body>${labelsContainer.outerHTML}</body></html>`);
+    win.document.close();
+    setTimeout(() => { win.focus(); win.print(); }, 300);
+});
+
+function buildLabelDataset(query) {
+    const q = (query || '').toLowerCase();
+    let items = (INVENTORY_CACHE || []).filter(p => {
+        if (!q) return true;
+        return String(p.codigo_barras||'').toLowerCase().includes(q) || String(p.descripcion||'').toLowerCase().includes(q);
+    });
+    // limitar para no saturar
+    if (items.length > 48) items = items.slice(0, 48);
+    return items;
+}
+
+function renderLabelsPreview(items) {
+    if (!labelsContainer) return;
+    labelsContainer.innerHTML = '';
+    const mode = labelsMode?.value || 'barcode';
+    const size = labelsSize?.value || 'medium';
+    const qty = Math.max(1, parseInt(labelsQty?.value || '1', 10));
+    const dim = size === 'small' ? 120 : (size === 'large' ? 240 : 180);
+    const barcodeOptions = { format: 'CODE128', displayValue: true, width: 2, height: Math.round(dim * 0.6), margin: 6, fontSize: 12 };
+
+    // Si el modo es QR y la librería aún no está lista, intentar cargarla y reintentar
+    if (mode === 'qr' && (!window.QRCode || typeof QRCode.toCanvas !== 'function')) {
+        const note = document.createElement('div');
+        note.style.cssText = 'padding:12px;color:#a00';
+        note.textContent = 'Cargando librería de QR…';
+        labelsContainer.appendChild(note);
+        ensureQRCodeLoaded()
+            .then(() => {
+                // Reintentar render tras carga
+                try { renderLabelsPreview(items); } catch(_){}
+            })
+            .catch(() => {
+                note.textContent = 'No se pudo cargar la librería de QR. Verifica tu conexión.';
+            });
+        return;
+    }
+
+    items.forEach(item => {
+        for (let i = 0; i < qty; i++) {
+            const card = document.createElement('div');
+            card.className = 'label-card';
+            const title = document.createElement('div');
+            title.className = 'lbl-title';
+            title.textContent = (item.descripcion || '').slice(0, 60);
+            const codeTxt = String(item.codigo_barras || '');
+            let codeEl;
+            if (mode === 'qr') {
+                codeEl = document.createElement('canvas');
+                codeEl.setAttribute('aria-label', `QR de ${codeTxt}`);
+            } else {
+                codeEl = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+                codeEl.setAttribute('role', 'img');
+                codeEl.setAttribute('aria-label', `Código de barras de ${codeTxt}`);
+            }
+            codeEl.className = 'label-code-graphic';
+            const codeStr = document.createElement('div');
+            codeStr.className = 'lbl-code';
+            codeStr.textContent = codeTxt;
+
+            card.appendChild(title);
+            card.appendChild(codeEl);
+            card.appendChild(codeStr);
+            labelsContainer.appendChild(card);
+
+            if (mode === 'qr') {
+                // Generar QR y convertir a imagen para que imprima y se copie bien a nuevas ventanas
+                try {
+                    if (!window.QRCode) throw new Error('QRCode no disponible');
+                    if (typeof QRCode.toCanvas === 'function') {
+                        // API moderna (qrcode npm)
+                        QRCode.toCanvas(codeEl, codeTxt, { width: dim, margin: 1 }, (err) => {
+                            if (err) {
+                                console.warn('QR: fallo toCanvas', err);
+                                codeEl.replaceWith(document.createTextNode('Error QR'));
+                                return;
+                            }
+                            try {
+                                const img = new Image();
+                                img.alt = `QR de ${codeTxt}`;
+                                img.width = dim;
+                                img.height = dim;
+                                img.src = codeEl.toDataURL('image/png');
+                                codeEl.replaceWith(img);
+                            } catch (convErr) {
+                                console.warn('QR: no se pudo convertir a IMG, se deja canvas', convErr);
+                            }
+                        });
+                    } else if (typeof QRCode === 'function') {
+                        // API clásica (qrcodejs): instancia y luego leer canvas/img generado dentro
+                        const wrap = document.createElement('div');
+                        // Configura qrcodejs (usa tamaño mediante width/height y correctLevel)
+                        // Nota: correctLevel puede no existir en todas las variantes; se ignora si no está
+                        new QRCode(wrap, { text: codeTxt, width: dim, height: dim, correctLevel: QRCode.CorrectLevel ? QRCode.CorrectLevel.M : undefined });
+                        // Buscar canvas o img generado
+                        const canv = wrap.querySelector('canvas');
+                        const genImg = wrap.querySelector('img');
+                        if (canv) {
+                            try {
+                                const img = new Image();
+                                img.alt = `QR de ${codeTxt}`;
+                                img.width = dim;
+                                img.height = dim;
+                                img.src = canv.toDataURL('image/png');
+                                codeEl.replaceWith(img);
+                            } catch (convErr) {
+                                console.warn('QR(qrcodejs): no se pudo convertir canvas a IMG', convErr);
+                                codeEl.replaceWith(canv);
+                            }
+                        } else if (genImg) {
+                            genImg.alt = `QR de ${codeTxt}`;
+                            genImg.width = dim;
+                            genImg.height = dim;
+                            codeEl.replaceWith(genImg);
+                        } else {
+                            codeEl.replaceWith(document.createTextNode('Error QR'));
+                        }
+                    } else {
+                        throw new Error('QR API no disponible');
+                    }
+                } catch (e) {
+                    console.error('QR: librería no disponible o error general', e);
+                    codeEl.replaceWith(document.createTextNode('Librería QR no disponible'));
+                }
+            } else {
+                // Generar CODE128
+                try {
+                    if (typeof JsBarcode !== 'function') throw new Error('JsBarcode no disponible');
+                    JsBarcode(codeEl, codeTxt, barcodeOptions);
+                } catch (e) {
+                    console.error('Barcode: error al generar', e);
+                    codeEl.replaceWith(document.createTextNode('Error Barcode'));
+                }
+            }
+        }
+    });
+}
+
+function debounce(fn, ms) {
+    let t = null;
+    return function(...args){
+        clearTimeout(t);
+        t = setTimeout(() => fn.apply(this, args), ms);
+    };
+}
 
 // Función para manejar el inicio de sesión
 async function handleLogin(username, password) {
@@ -1959,3 +2465,21 @@ function cerrarSesion() {
     if (nameEl) nameEl.textContent = '';
     if (roleEl) roleEl.textContent = '';
 }
+
+// --- UX: placeholder del buscador según tamaño de pantalla ---
+(() => {
+  const input = document.getElementById('inventorySearch');
+  if (!input) return;
+  const LONG = 'Buscar equipos...';
+  const SHORT = 'Buscar…';
+  function applyPlaceholder() {
+    const w = window.innerWidth || document.documentElement.clientWidth || screen.width;
+    // Umbrales alineados con CSS: <=480 usar corto, si muy chico (<=360) también
+    input.placeholder = (w <= 480) ? SHORT : LONG;
+  }
+  // Aplicar en carga
+  applyPlaceholder();
+  // Reaplicar en resize y cambio de orientación
+  window.addEventListener('resize', debounce(applyPlaceholder, 150));
+  window.addEventListener('orientationchange', applyPlaceholder);
+})();

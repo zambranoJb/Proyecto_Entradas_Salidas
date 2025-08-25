@@ -13,6 +13,14 @@ const password = process.env.DB_PASSWORD || cfg.password || '';
 
 const pool = new Pool({ host, port, database, user, password });
 
+// Asegurar que por defecto usemos el esquema "inventory" sin prefijos en las consultas
+// Nota: Esto aplica para cada conexión tomada del pool
+pool.on('connect', (client) => {
+  client.query('SET search_path TO inventory, public').catch((err) => {
+    console.error('No se pudo establecer search_path a inventory:', err.message);
+  });
+});
+
 pool.on('error', (err) => {
   console.error('Error inesperado en el pool de PostgreSQL:', err);
 });
