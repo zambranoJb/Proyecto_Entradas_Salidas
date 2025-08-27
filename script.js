@@ -41,6 +41,16 @@ const labelsPrintBtn = document.getElementById('labels-print');
 let html5QrCode = null;
 let inputCodigoActivo = null; // input que recibirá el valor escaneado
 
+// Alertas de stock (campana)
+const btnAlerts = document.getElementById('btn-alerts');
+const alertsBadge = document.getElementById('alerts-badge');
+const alertsModal = document.getElementById('alerts-modal');
+const alertsCloseBtn = document.getElementById('alerts-close');
+const alertsRefreshBtn = document.getElementById('alerts-refresh');
+const alertsList = document.getElementById('alerts-list');
+const alertsEmpty = document.getElementById('alerts-empty');
+let ALERTS_CACHE = [];
+
 // Autoincrement para datalists de búsqueda en filas dinámicas
 let AUTOCOMPLETE_SEQ = 0;
 
@@ -431,10 +441,161 @@ document.addEventListener('DOMContentLoaded', () => {
     try { initIntegerDelegation(); } catch (e) { console.warn('initIntegerDelegation falló', e); }
     // Bind de pista de scroll (si ya existe el contenedor)
     try { bindTableScrollHint(); updateTableScrollHint(); } catch(_){}
+
+    // Cargar alertas al iniciar y cada 60s si el usuario está en inventario
+    try {
+        if (btnAlerts) {
+            loadAlertsStock().then(updateAlertsBadge).catch(()=>{});
+            // Actualización periódica
+            setInterval(() => {
+                if (!inventoryScreen?.classList?.contains('hidden')) {
+                    loadAlertsStock().then(updateAlertsBadge).catch(()=>{});
+                }
+            }, 60000);
+        }
+    } catch(_) {}
 });
 
 // Ejecutar cuando cambie el tamaño de la ventana
 window.addEventListener('resize', toggleWolfImage);
+
+// --------- Alertas de stock: funciones ---------
+async function loadAlertsStock() {
+    try {
+        const resp = await fetch('/api/alertas-stock', { headers: getAuthHeaders() });
+        if (!resp.ok) throw new Error('Error al cargar alertas');
+        const rows = await resp.json();
+        ALERTS_CACHE = Array.isArray(rows) ? rows : [];
+        renderAlertsList(ALERTS_CACHE);
+        return ALERTS_CACHE;
+    } catch (e) {
+        console.warn('No se pudieron cargar alertas', e);
+        ALERTS_CACHE = [];
+        renderAlertsList(ALERTS_CACHE);
+        return [];
+    }
+}
+
+function updateAlertsBadge() {
+    if (!alertsBadge) return;
+    const n = (ALERTS_CACHE || []).length;
+    const prev = parseInt(alertsBadge.textContent || '0', 10) || 0;
+    alertsBadge.textContent = String(n);
+    alertsBadge.style.display = n > 0 ? 'flex' : 'none';
+    if (n > prev) {
+        // Reiniciar animación si estaba corriendo
+        alertsBadge.classList.remove('badge-pulse');
+        void alertsBadge.offsetWidth; // reflow para reiniciar animación
+        alertsBadge.classList.add('badge-pulse');
+        const remove = () => alertsBadge.classList.remove('badge-pulse');
+        alertsBadge.addEventListener('animationend', remove, { once: true });
+        setTimeout(remove, 800);
+    }
+}
+
+function abrirModalAlertas() {
+    if (!alertsModal) return;
+    alertsModal.classList.add('show');
+    alertsModal.setAttribute('aria-hidden', 'false');
+}
+
+function cerrarModalAlertas() {
+    if (!alertsModal) return;
+    alertsModal.classList.remove('show');
+    alertsModal.setAttribute('aria-hidden', 'true');
+}
+
+// ===== Acciones de Administración (CRUD) - Placeholders =====
+(function initAdminActions(){
+  try {
+    const btnAccess = document.getElementById('btn-admin-access');
+    const btnUsers = document.getElementById('btn-admin-users');
+    const btnProducts = document.getElementById('btn-admin-products');
+    const status = document.getElementById('mensaje_estado');
+
+    const showWIP = (section)=>{
+      const msg = `Administración › ${section} (en construcción)`;
+      if (status) {
+        status.textContent = msg;
+        status.classList.remove('error');
+      } else {
+        console.log(msg);
+        alert(msg);
+      }
+    };
+
+    btnAccess?.addEventListener('click', ()=> showWIP('Accesos'));
+    btnUsers?.addEventListener('click', ()=> showWIP('Usuarios'));
+    btnProducts?.addEventListener('click', ()=> showWIP('Productos'));
+  } catch(e) {
+    console.warn('No se pudo inicializar acciones de Administración', e);
+  }
+})();
+
+function renderAlertsList(items) {
+    if (!alertsList || !alertsEmpty) return;
+    alertsList.innerHTML = '';
+    const list = Array.isArray(items) ? items : [];
+    if (list.length === 0) {
+        alertsEmpty.style.display = 'block';
+        return;
+    }
+    alertsEmpty.style.display = 'none';
+    list.forEach((a) => {
+        const sevClass = (a.stock_actual <= 0) ? 'pill-red' : ((a.stock_actual <= (a.stock_minimo ?? 5)) ? 'pill-yellow' : 'pill-green');
+        const code = a.codigo_barras || a.codigo || '';
+        const desc = a.descripcion || a.nombre || a.nombre_material || a.descripcion_material || a.descripcion_producto || a.detalle || code;
+
+        const card = document.createElement('div');
+        card.className = 'alert-card';
+
+        const info = document.createElement('div');
+        info.className = 'alert-info';
+        const title = document.createElement('div');
+        title.className = 'alert-title';
+        title.textContent = desc;
+        const codeEl = document.createElement('div');
+        codeEl.className = 'alert-code';
+        codeEl.textContent = `Código: ${code}`;
+        info.appendChild(title);
+        info.appendChild(codeEl);
+
+        const right = document.createElement('div');
+        right.className = 'alert-right';
+        const pill = document.createElement('span');
+        pill.className = `pill ${sevClass}`;
+        pill.textContent = String(a.stock_actual ?? 0);
+        right.appendChild(pill);
+
+        card.appendChild(info);
+        card.appendChild(right);
+        alertsList.appendChild(card);
+    });
+}
+
+// Eventos del botón de campana y modal
+btnAlerts?.addEventListener('click', async () => {
+    await loadAlertsStock();
+    updateAlertsBadge();
+    abrirModalAlertas();
+});
+alertsRefreshBtn?.addEventListener('click', async () => {
+    alertsRefreshBtn.disabled = true;
+    try { await loadAlertsStock(); updateAlertsBadge(); } finally { alertsRefreshBtn.disabled = false; }
+});
+alertsCloseBtn?.addEventListener('click', cerrarModalAlertas);
+
+// Cerrar al hacer clic fuera del contenido
+alertsModal?.addEventListener('click', (e) => {
+    if (e.target === alertsModal) cerrarModalAlertas();
+});
+
+// Cerrar con tecla ESC cuando modal está visible
+document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && alertsModal?.classList?.contains('show')) {
+        cerrarModalAlertas();
+    }
+});
 
 // Lógica para el inicio de sesión
 loginForm.addEventListener('submit', async (e) => {

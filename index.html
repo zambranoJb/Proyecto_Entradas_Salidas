@@ -69,8 +69,16 @@
                 <div class="appbar-subtitle">Gestión en tiempo real de inventario (venta y renta)</div>
             </div>
             <div class="appbar-actions">
-                <button id="btn-labels" type="button" class="btn btn-secondary btn-small">Etiquetas</button>
-                <a href="dashboard.html" class="btn btn-secondary btn-small">Dashboard</a>
+                <button id="btn-alerts" type="button" class="btn btn-secondary btn-small bell-btn" aria-label="Ver alertas de stock">
+                    <span class="icon-wrap">
+                        <svg class="bell-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
+                            <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/>
+                        </svg>
+                        <span id="alerts-badge" class="badge" aria-hidden="true">0</span>
+                    </span>
+                    <span class="btn-text bell-text">Alertas</span>
+                </button>
             </div>
         </div>
             
@@ -84,6 +92,35 @@
                     </svg>
                 </button>
             </div>
+
+        <!-- Modal de alertas de stock -->
+        <div id="alerts-modal" class="modal alerts-modal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="alerts-modal-title">
+            <div class="modal-content alerts-modal-content">
+                <div class="modal-header">
+                    <div class="modal-brand">
+                        <img src="imagenes/LOGO_ANDAMIOS_02.png" alt="Andamios Torres" class="modal-logo" />
+                        <strong id="alerts-modal-title" class="modal-title">Alertas de stock</strong>
+                    </div>
+                    <button id="alerts-close" type="button" class="btn btn-secondary modal-close">X</button>
+                </div>
+                <div class="modal-body">
+                    <div id="alerts-empty" class="muted" style="display:none;">No hay alertas activas.</div>
+                    <div id="alerts-list" class="panel alerts-list">
+                        <!-- Se insertan tarjetas de alerta aquí -->
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button id="alerts-refresh" type="button" class="btn btn-secondary" aria-label="Refrescar alertas">
+                        <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <polyline points="23 4 23 10 17 10"/>
+                            <polyline points="1 20 1 14 7 14"/>
+                            <path d="M3.51 9a9 9 0 0 1 14.13-3.36L23 10M1 14l5.36 4.36A9 9 0 0 0 20.49 15"/>
+                        </svg>
+                        <span>Refrescar</span>
+                    </button>
+                </div>
+            </div>
+        </div>
 
             <!-- Mode switch -->
             <div class="mode-switch">
@@ -122,8 +159,22 @@
             </div>
             
             <div class="button-group">
-                <button id="btn_entrada" class="btn btn-primary">Registrar Entrada</button>
-                <button id="btn_salida" class="btn btn-secondary">Registrar Salida</button>
+                <button id="btn_entrada" class="btn btn-primary">
+                    <svg class="btn-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                        <polyline points="7 10 12 15 17 10"/>
+                        <path d="M12 15V3"/>
+                    </svg>
+                    <span>Registrar Entrada</span>
+                </button>
+                <button id="btn_salida" class="btn btn-secondary">
+                    <svg class="btn-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                        <polyline points="7 14 12 9 17 14"/>
+                        <path d="M12 9v12"/>
+                    </svg>
+                    <span>Registrar Salida</span>
+                </button>
             </div>
         </div>
 
@@ -356,6 +407,46 @@
                 <span class="user-role" id="drawer-role">(admin)</span>
             </div>
             <button id="logout-btn" class="btn btn-secondary">Cerrar Sesión</button>
+        </div>
+        <div class="drawer-actions" style="display:flex; flex-direction:column; gap:10px; margin-top:12px;">
+            <button id="btn-labels" type="button" class="btn btn-secondary">Etiquetas</button>
+            <a href="dashboard.html" class="btn btn-secondary">Dashboard</a>
+            <hr style="border:none; border-top:1px solid #e5e7eb; margin:8px 0;" />
+            <div class="drawer-section">
+              <div class="drawer-section-title" style="font-weight:600; color:#374151; display:flex; align-items:center; gap:8px;">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M10 13a5 5 0 1 0-7 7"/>
+                  <path d="M22 13a5 5 0 0 1-9 3"/>
+                  <path d="M7 14a5 5 0 0 1 9-3"/>
+                </svg>
+                <span>Administración</span>
+              </div>
+              <div class="drawer-admin-actions" style="display:flex; flex-direction:column; gap:8px; margin-top:8px;">
+                <button id="btn-admin-access" type="button" class="btn btn-secondary" title="Gestionar Accesos (Roles y Permisos)">
+                  <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M12 11V7a4 4 0 1 1 8 0v4"/>
+                    <rect x="4" y="11" width="16" height="10" rx="2"/>
+                  </svg>
+                  <span>Accesos</span>
+                </button>
+                <button id="btn-admin-users" type="button" class="btn btn-secondary" title="Gestionar Usuarios">
+                  <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+                    <circle cx="12" cy="7" r="4"/>
+                  </svg>
+                  <span>Usuarios</span>
+                </button>
+                <button id="btn-admin-products" type="button" class="btn btn-secondary" title="Gestionar Productos del Inventario">
+                  <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="3" y="3" width="7" height="7"/>
+                    <rect x="14" y="3" width="7" height="7"/>
+                    <rect x="14" y="14" width="7" height="7"/>
+                    <rect x="3" y="14" width="7" height="7"/>
+                  </svg>
+                  <span>Productos</span>
+                </button>
+              </div>
+            </div>
         </div>
       </div>
     </aside>

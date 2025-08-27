@@ -1,6 +1,9 @@
 /* Responsivo: prevenir desbordes de la toolbar en pantallas pequeñas */
 @media (max-width: 720px) {
     .inventory-toolbar { padding: 16px; gap: 12px; }
+
+
+/* Reservado: se movieron estilos globales fuera del @media */
     .board-toolbar { justify-content: flex-start; }
     .board-toolbar input[type="text"] { min-width: 200px; }
     .inventory-toolbar input, .inventory-toolbar select { min-width: 160px; flex: 1 1 160px; }
@@ -42,6 +45,57 @@
     --font-title: 'Poppins', var(--font-family);
 }
 
+/* ===== Botón de campana (alertas) - Global ===== */
+.bell-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.bell-btn .icon-wrap { position: relative; display: inline-flex; align-items: center; justify-content: center; }
+.bell-btn .badge {
+  position: absolute; top: -6px; right: -6px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 999px;
+  background: #ef4444; color: #fff; font-size: 10px; line-height: 16px; display: none; align-items: center; justify-content: center; box-shadow: var(--shadow-sm);
+}
+.bell-btn .bell-icon { width: 18px; height: 18px; transition: transform .15s ease; }
+.bell-btn .bell-text { display: inline; }
+@media (max-width: 560px) { .bell-btn { padding: 8px 10px; } .bell-btn .bell-text { display: none; } }
+@media (hover:hover) { .bell-btn:hover .bell-icon { transform: scale(1.05); } }
+.bell-btn:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+
+/* Animación de pulso del badge cuando hay nuevas alertas */
+@keyframes badgePulse {
+  0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(239,68,68,0.45); }
+  50% { transform: scale(1.15); box-shadow: 0 0 0 6px rgba(239,68,68,0.0); }
+  100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(239,68,68,0.0); }
+}
+.badge-pulse { animation: badgePulse 450ms ease-out; }
+
+/* Icono genérico dentro de botones */
+.btn .btn-icon { width: 16px; height: 16px; margin-right: 6px; display: inline-block; vertical-align: middle; }
+
+/* ===== Modal de Alertas - Global ===== */
+.alerts-modal .alerts-modal-content {
+  max-width: 880px; width: min(96vw, 880px); border-radius: 14px;
+}
+.alerts-modal .modal-header { align-items: center; }
+.alerts-modal .modal-footer { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; }
+.alerts-list { margin-top: 8px; background: #fff; border-radius: 12px; padding: 8px; }
+.alerts-list { display: grid; grid-template-columns: 1fr; gap: 10px; }
+@media (min-width: 640px) { .alerts-list { grid-template-columns: 1fr 1fr; } }
+@media (min-width: 1024px) { .alerts-list { grid-template-columns: 1fr 1fr 1fr; } }
+
+.alert-card { display: flex; justify-content: space-between; align-items: center; padding: 12px; border: 1px solid #e5e7eb; border-radius: 12px; background: #fff; box-shadow: var(--shadow-sm); }
+.alert-info { display: flex; flex-direction: column; gap: 4px; }
+.alert-title { font-weight: 600; color: #1f2937; }
+.alert-code { font-size: 12px; color: #6b7280; }
+.alert-right { display: flex; align-items: center; gap: 8px; }
+
+/* Pastillas de severidad */
+.alert-card .pill { display: inline-flex; align-items: center; justify-content: center; min-width: 28px; height: 22px; border-radius: 999px; padding: 0 8px; font-weight: 700; }
+.pill-red { background: #fee2e2; color: #b91c1c; }
+.pill-yellow { background: #fef3c7; color: #b45309; }
+.pill-green { background: #dcfce7; color: #166534; }
 /* En pantallas medianas/grandes, forzar que queden lado a lado y se repartan el ancho */
 @media (min-width: 768px) {
     .material-fila .cselect-wrapper.fg-operacion,
@@ -452,6 +506,27 @@ body {
     background: var(--color-primary);
     color: white;
     border-color: var(--color-primary);
+}
+
+/* ===== Grupo de botones (Entrada/Salida) ===== */
+.button-group {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;          /* permite saltar a 2 líneas en pantallas chicas */
+    justify-content: center;  /* centrado agradable */
+}
+.button-group .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;                 /* espacio entre icono y texto */
+}
+.btn .btn-icon {
+    width: 18px;
+    height: 18px;
+}
+@media (max-width: 560px) {
+  .button-group .btn { flex: 1 1 180px; } /* se acomodan en 1 o 2 por fila */
+  .btn .btn-icon { width: 16px; height: 16px; }
 }
 
 /* ===== TOOLTIPS (breves, consistentes con diseño) ===== */
