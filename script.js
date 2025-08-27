@@ -2261,7 +2261,7 @@ function renderLabelsPreview(items) {
     const barcodeOptions = { format: 'CODE128', displayValue: true, width: 2, height: Math.round(dim * 0.6), margin: 6, fontSize: 12 };
 
     // Si el modo es QR y la librería aún no está lista, intentar cargarla y reintentar
-    if (mode === 'qr' && (!window.QRCode || typeof QRCode.toCanvas !== 'function')) {
+    if (mode === 'qr' && !window.QRCode) {
         const note = document.createElement('div');
         note.style.cssText = 'padding:12px;color:#a00';
         note.textContent = 'Cargando librería de QR…';
