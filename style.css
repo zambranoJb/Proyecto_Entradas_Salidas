@@ -462,15 +462,19 @@ body {
 /* ===== BOTONES ===== */
 .btn {
     background: var(--color-primary);
-    color: white;
-    border: none;
+    color: #f3f4f6;
+    border: 1px solid rgba(0,0,0,0.12);
     padding: 12px 20px;
-    border-radius: 8px;
-    font-size: 0.875rem;
+    border-radius: 10px;
+    font-size: 0.95rem;
     font-weight: 600;
     cursor: pointer;
     transition: var(--transition);
-    box-shadow: var(--shadow-sm);
+    /* Neo light-style shadows (adaptable a cualquier color de fondo) */
+    box-shadow:
+      -2px -4px 10px rgba(255,255,255,0.25),
+      4px 6px 14px rgba(17,24,39,0.28),
+      inset 0 0 0 rgba(0,0,0,0);
     text-decoration: none;
     display: inline-flex;
     align-items: center;
@@ -480,26 +484,83 @@ body {
 }
 
 .btn:hover {
-    background: #1a365d;
+    filter: brightness(0.96);
     transform: translateY(-1px);
-    box-shadow: var(--shadow-md);
+    box-shadow:
+      -1px -2px 8px rgba(255,255,255,0.22),
+      5px 7px 16px rgba(17,24,39,0.35);
 }
 
 .btn:active {
     transform: translateY(0);
-    box-shadow: var(--shadow-sm);
+    box-shadow:
+      inset 2px 2px 8px rgba(0,0,0,0.20),
+      inset -2px -2px 8px rgba(255,255,255,0.10);
+}
+
+/* Tamaños */
+.btn-sm { padding: 8px 12px; font-size: 0.82rem; border-radius: 8px; }
+.btn-lg { padding: 14px 22px; font-size: 1rem; border-radius: 12px; }
+
+/* ===== Botón estilo Neumórfico Oscuro (opcional) ===== */
+/* Uso: añadir clase "btn-neo" además de "btn" o sola: <button class="btn btn-neo"> */
+.btn-neo {
+    /* dimensiones cómodas */
+    height: 50px;
+    min-width: 120px;
+    padding: 0 16px;
+
+    /* layout (respetar inline-flex de .btn) */
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+
+    /* estilo visual */
+    background: linear-gradient(145deg, #2e2d2d, #212121);
+    border: 1px solid #404c5d;
+    color: rgb(161, 161, 161);
+    border-radius: 5px;
+    font-family: Consolas, "Courier New", monospace;
+    font-size: 16px;
+    cursor: pointer;
+    box-shadow: -1px -5px 15px #41465b, 5px 5px 15px #41465b,
+                inset 5px 5px 10px #212121, inset -5px -5px 10px #212121;
+    transition: 500ms;
+    /* anular efectos de .btn por defecto */
+    background-image: none;
+}
+
+.btn-neo:hover {
+    box-shadow: 1px 1px 13px #20232e, -1px -1px 13px #545b78;
+    color: #d6d6d6;
+    transform: none; /* evitar desplazamiento del hover de .btn */
+    transition: 500ms;
+}
+
+.btn-neo:active {
+    box-shadow: 1px 1px 13px #20232e, -1px -1px 33px #545b78;
+    color: #d6d6d6;
+    transform: none; /* evitar desplazamiento de .btn:active */
+    transition: 100ms;
 }
 
 .btn-secondary {
     background: var(--color-surface);
     color: var(--color-text);
-    border: 1px solid var(--color-border);
+    border: 1px solid rgba(0,0,0,0.12);
+    box-shadow:
+      -2px -4px 10px rgba(255,255,255,0.45),
+      4px 6px 14px rgba(17,24,39,0.15);
 }
 
 .btn-secondary:hover {
     background: var(--color-background);
-    border-color: var(--color-primary);
+    border-color: rgba(0,0,0,0.18);
     color: var(--color-primary);
+    box-shadow:
+      -1px -2px 8px rgba(255,255,255,0.40),
+      5px 7px 16px rgba(17,24,39,0.20);
 }
 
 .btn-secondary.active {
@@ -624,26 +685,50 @@ img.icon-qr,
 
 .btn-success {
     background: var(--color-success);
+    color: #0b3327;
+    border: 1px solid rgba(0,0,0,0.10);
+    box-shadow:
+      -2px -4px 10px rgba(255,255,255,0.20),
+      4px 6px 14px rgba(6,95,70,0.30);
 }
 
 .btn-success:hover {
-    background: #059669;
+    filter: brightness(0.95);
+    box-shadow:
+      -1px -2px 8px rgba(255,255,255,0.18),
+      5px 7px 16px rgba(6,95,70,0.38);
 }
 
 .btn-warning {
     background: var(--color-warning);
+    color: #4a2a00;
+    border: 1px solid rgba(0,0,0,0.10);
+    box-shadow:
+      -2px -4px 10px rgba(255,255,255,0.22),
+      4px 6px 14px rgba(161,98,7,0.30);
 }
 
 .btn-warning:hover {
-    background: #d97706;
+    filter: brightness(0.95);
+    box-shadow:
+      -1px -2px 8px rgba(255,255,255,0.20),
+      5px 7px 16px rgba(161,98,7,0.38);
 }
 
 .btn-error {
     background: var(--color-error);
+    color: #fff;
+    border: 1px solid rgba(0,0,0,0.10);
+    box-shadow:
+      -2px -4px 10px rgba(255,255,255,0.18),
+      4px 6px 14px rgba(185,28,28,0.28);
 }
 
 .btn-error:hover {
-    background: #dc2626;
+    filter: brightness(0.96);
+    box-shadow:
+      -1px -2px 8px rgba(255,255,255,0.16),
+      5px 7px 16px rgba(185,28,28,0.36);
 }
 
 /* ===== MULTI-MODE MATERIAL ROWS ===== */
@@ -1308,6 +1393,7 @@ label {
     position: fixed;
     inset: 0;
     background: rgba(0, 0, 0, 0.5);
+    z-index: 1200; /* base por encima del contenido */
     display: none;
     align-items: center;
     justify-content: center;
@@ -1336,13 +1422,25 @@ label {
 
 /* Mini modal de impresión: tamaño reducido y mayor z-index */
 #print-confirm-modal {
-    z-index: 2001; /* encima del movement-modal */
+    z-index: 1300; /* encima del movement-modal, debajo de override/pin */
+    /* Para este mini-modal, no oscurecer el fondo y alinear atajo a esquina */
+    background: transparent;
+    align-items: flex-end;   /* al fondo vertical */
+    justify-content: flex-start; /* a la izquierda */
 }
 #print-confirm-modal .modal-content-tiny {
     max-width: 360px;
     width: 92%;
     padding: 20px;
+    position: fixed;
+    left: 16px;
+    bottom: 16px;
+    box-shadow: var(--shadow-lg);
 }
+
+/* Asegurar que override y pin estén por encima de cualquier otra modal */
+#override-modal { z-index: 1450; }
+#pin-modal { z-index: 1500; }
 
 .modal-header {
     display: flex;
@@ -1582,6 +1680,18 @@ label {
 .modal-close:hover {
     background: var(--color-error);
     color: var(--color-text);
+}
+
+/* Prioridades de superposición específicas */
+#movement-modal { z-index: 1250; }
+#override-modal { z-index: 2200; }
+#pin-modal { z-index: 2300; }
+#alerts-modal { z-index: 1220; }
+
+/* Estilo para inputs con error en validación */
+.input-error {
+    border-color: var(--color-error) !important;
+    box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.15) !important;
 }
 
 .drawer {

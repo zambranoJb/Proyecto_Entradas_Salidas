@@ -276,6 +276,57 @@
             </div>
         </div>
 
+        <!-- Modal de autorización de movimiento (override para operario) -->
+        <div id="override-modal" class="modal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="override-title">
+            <div class="modal-content modal-content-tiny">
+                <div class="modal-header">
+                    <div class="modal-brand">
+                        <img src="imagenes/LOGO_ANDAMIOS_02.png" alt="Andamios Torres" class="modal-logo" />
+                        <strong id="override-title" class="modal-title">Autorización requerida</strong>
+                    </div>
+                    <button id="override-cancel" type="button" class="btn btn-secondary modal-close">X</button>
+                </div>
+                <div class="modal-body">
+                    <p class="muted" style="margin-top:0">Ingresa credenciales de un supervisor o administrador para autorizar este movimiento.</p>
+                    <div class="form-group">
+                        <label for="override-username">Usuario</label>
+                        <input type="text" id="override-username" placeholder="Usuario admin/supervisor" autocomplete="off" autocapitalize="off" spellcheck="false" />
+                    </div>
+                    <div class="form-group">
+                        <label for="override-password">Contraseña</label>
+                        <input type="password" id="override-password" placeholder="Contraseña" autocomplete="off" autocapitalize="off" spellcheck="false" />
+                    </div>
+                    <p id="override-error" class="status-message" role="alert" aria-live="assertive"></p>
+                </div>
+                <div class="modal-footer" style="display:flex; gap:8px; justify-content:flex-end; margin-top:12px;">
+                    <button id="override-submit" type="button" class="btn btn-primary">Autorizar</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Modal de PIN (segunda verificación) -->
+        <div id="pin-modal" class="modal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="pin-title">
+            <div class="modal-content modal-content-tiny">
+                <div class="modal-header">
+                    <div class="modal-brand">
+                        <img src="imagenes/LOGO_ANDAMIOS_02.png" alt="Andamios Torres" class="modal-logo" />
+                        <strong id="pin-title" class="modal-title">Verificación adicional</strong>
+                    </div>
+                    <button id="pin-cancel" type="button" class="btn btn-secondary modal-close">X</button>
+                </div>
+                <div class="modal-body">
+                    <div class="form-group">
+                        <label for="pin-input">PIN</label>
+                        <input type="password" id="pin-input" placeholder="Ingresa PIN" inputmode="numeric" pattern="[0-9]*" autocomplete="off" autocapitalize="off" spellcheck="false" />
+                    </div>
+                    <p id="pin-error" class="status-message" role="alert" aria-live="assertive"></p>
+                </div>
+                <div class="modal-footer" style="display:flex; gap:8px; justify-content:flex-end; margin-top:12px;">
+                    <button id="pin-submit" type="button" class="btn btn-primary">Validar PIN</button>
+                </div>
+            </div>
+        </div>
+
         <!-- Modal de registro de movimientos (entrada/salida) -->
         <div id="movement-modal" class="modal" aria-hidden="true">
             <div class="modal-content">
@@ -455,6 +506,16 @@
     <!-- QRCode se carga dinámicamente por script.js mediante ensureQRCodeLoaded(), con prioridad a ./vendor/qrcode.min.js -->
     <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <!-- Definir base del API adaptable al entorno (NAS/local). 
+         Por defecto usa el mismo origen en el que se sirve la app; si se abre como file:// cae a localhost. -->
+    <script>
+      (function(){
+        if (!window.__API_BASE_URL) {
+          var origin = (window.location && /^https?:/i.test(window.location.origin)) ? window.location.origin : 'http://localhost:3000';
+          window.__API_BASE_URL = origin;
+        }
+      })();
+    </script>
     <script src="script.js?v=2"></script>
     <script>
 

@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Administración | Andamios Torres</title>
+  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="admin.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700&display=swap" rel="stylesheet">
+</head>
+<body class="admin-page">
+  <div class="container" style="padding-top:20px">
+    <div class="inventory-header appbar">
+      <div class="appbar-brand">
+        <img src="imagenes/LOGO_ANDAMIOS_02.png" alt="Andamios Torres" class="appbar-logo" />
+        <div class="appbar-titles">
+          <h1 class="card-title">Administración</h1>
+          <div class="appbar-subtitle">Gestiona accesos, usuarios y productos</div>
+        </div>
+      </div>
+      <div class="appbar-actions">
+        <img src="imagenes/LOBO.png" alt="Lobo Andamios Torres" class="appbar-wolf" />
+        <a href="index.html" class="btn btn-secondary">Volver</a>
+      </div>
+    </div>
+
+    <div class="tabs" style="margin-top:12px">
+      <button class="tab-btn" data-tab="access">
+        <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 12a5 5 0 1 0-5-5 5 5 0 0 0 5 5"/><path d="M20 21a8 8 0 0 0-16 0"/></svg>
+        Accesos
+      </button>
+      <button class="tab-btn" data-tab="users">
+        <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+        Usuarios
+      </button>
+      <button class="tab-btn" data-tab="products">
+        <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 16V8a2 2 0 0 0-1-1.73L13 2.27a2 2 0 0 0-2 0L4 6.27A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
+        Productos
+      </button>
+    </div>
+
+    <p id="admin-status" class="status-message"></p>
+
+    <!-- Accesos (Roles y permisos) -->
+    <section id="tab-access" class="tab-panel hidden" aria-labelledby="Accesos">
+      <div class="panel">
+        <div class="panel-header" style="display:flex; justify-content:space-between; align-items:center; gap:12px">
+          <h3 style="margin:0">Roles</h3>
+          <div>
+            <button id="role-add" class="btn btn-primary">
+              <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
+              Agregar rol
+            </button>
+          </div>
+        </div>
+        <div class="table-container" style="margin-top:8px">
+          <table class="table">
+            <thead>
+              <tr><th>Nombre</th><th>Descripción</th><th>Acciones</th></tr>
+            </thead>
+            <tbody id="roles-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Configuración de PIN de autorización -->
+      <div class="panel" style="margin-top:16px">
+        <div class="panel-header" style="display:flex; justify-content:space-between; align-items:center; gap:12px">
+          <h3 style="margin:0">PIN de verificación</h3>
+        </div>
+        <div class="form-grid" style="grid-template-columns: 1fr auto auto; gap:12px; align-items:end; margin-top:8px">
+          <div class="form-field">
+            <label for="cfg-pin">Definir PIN</label>
+            <input id="cfg-pin" type="password" autocomplete="off" inputmode="numeric" pattern="[0-9]*" placeholder="Mínimo 4 dígitos" />
+            <small class="muted">Este PIN se pedirá como segunda verificación para autorizar movimientos.</small>
+          </div>
+          <button id="cfg-pin-save" class="btn btn-primary">Guardar PIN</button>
+          <button id="cfg-pin-clear" class="btn btn-secondary">Eliminar PIN</button>
+        </div>
+        <p id="cfg-pin-status" class="status-message" aria-live="polite"></p>
+      </div>
+    </section>
+
+    <!-- Usuarios -->
+    <section id="tab-users" class="tab-panel hidden" aria-labelledby="Usuarios">
+      <div class="panel">
+        <div class="panel-header" style="display:flex; justify-content:space-between; align-items:center; gap:12px">
+          <h3 style="margin:0">Usuarios</h3>
+          <div>
+            <button id="user-add" class="btn btn-primary">
+              <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="16" y1="11" x2="22" y2="11"/></svg>
+              Agregar usuario
+            </button>
+          </div>
+        </div>
+        <div class="table-container" style="margin-top:8px">
+          <table class="table">
+            <thead>
+              <tr><th>Usuario</th><th>Nombre</th><th>Rol</th><th>Estado</th><th>Acciones</th></tr>
+            </thead>
+            <tbody id="users-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Productos -->
+    <section id="tab-products" class="tab-panel hidden" aria-labelledby="Productos">
+      <div class="panel">
+        <!-- Tarjetas de métricas -->
+        <div class="metrics">
+          <div class="metric-card">
+            <div class="mc-title">Total Productos</div>
+            <div class="mc-value" id="m-total">0</div>
+          </div>
+          <div class="metric-card">
+            <div class="mc-title">Disponibles</div>
+            <div class="mc-value" id="m-disponibles">0</div>
+          </div>
+          <div class="metric-card warn">
+            <div class="mc-title">Stock Bajo</div>
+            <div class="mc-value" id="m-bajo">0</div>
+          </div>
+          <div class="metric-card danger">
+            <div class="mc-title">Críticos</div>
+            <div class="mc-value" id="m-criticos">0</div>
+          </div>
+        </div>
+
+        <!-- Gestión de productos -->
+        <div class="mgmt">
+          <div class="mgmt-header">
+            <div class="mgmt-title">
+              <h3>Gestión de Productos</h3>
+              <small>Sistema CRUD completo para la administración del inventario</small>
+            </div>
+            <div class="mgmt-actions">
+              <button id="btn-export" class="btn btn-secondary btn-sm">
+                <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                Exportar
+              </button>
+              <button id="product-add" class="btn btn-primary btn-sm">
+                <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
+                Nuevo Producto
+              </button>
+            </div>
+          </div>
+          <div class="mgmt-toolbar toolbar-row">
+            <div class="field-with-icon has-tip tip-soft" data-tip="Buscar">
+              <svg class="fi-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+              </svg>
+              <input id="products-search" type="text" placeholder="Buscar productos..." />
+            </div>
+
+            <div class="select-with-icon has-tip tip-soft" data-tip="Categoría">
+              <svg class="fi-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="3" y="4" width="7" height="7"/><rect x="14" y="4" width="7" height="7"/>
+                <rect x="14" y="13" width="7" height="7"/><rect x="3" y="13" width="7" height="7"/>
+              </svg>
+              <select id="products-category">
+                <option value="">Todas las categorías</option>
+              </select>
+            </div>
+
+            <div class="select-with-icon has-tip tip-soft" data-tip="Tipo">
+              <svg class="fi-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 16V8a2 2 0 0 0-1-1.73L13 2.27a2 2 0 0 0-2 0L4 6.27A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/>
+              </svg>
+              <select id="products-tipo">
+                <option value="">Todos</option>
+                <option value="venta">Venta</option>
+                <option value="renta">Renta</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="table-container">
+            <table class="table">
+              <thead>
+                <tr>
+                  <th>SKU</th>
+                  <th>Producto</th>
+                  <th>Categoría</th>
+                  <th>Tipo</th>
+                  <th>Stock</th>
+                  <th>Estado</th>
+                  <th>Acciones</th>
+                </tr>
+              </thead>
+              <tbody id="products-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </div>
+
+  <!-- Modal CRUD Productos -->
+  <div id="product-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="pm-title">
+    <div class="modal-backdrop"></div>
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3 class="modal-title" id="pm-title">Nuevo Producto</h3>
+        <button class="modal-close" id="pm-close" aria-label="Cerrar">×</button>
+      </div>
+      <div class="modal-body">
+        <form id="product-form" class="form-grid">
+          <div class="form-field">
+            <label for="pf-codigo">Código SKU *</label>
+            <input id="pf-codigo" name="codigo" type="text" required />
+          </div>
+          <div class="form-field">
+            <label for="pf-descripcion">Nombre/Descripción *</label>
+            <input id="pf-descripcion" name="descripcion" type="text" required />
+          </div>
+          <div class="form-field">
+            <label for="pf-categoria">Categoría</label>
+            <input id="pf-categoria" name="categoria" type="text" />
+          </div>
+          <div class="form-field">
+            <label for="pf-tipo">Tipo</label>
+            <select id="pf-tipo" name="tipo">
+              <option value="venta">Venta</option>
+              <option value="renta">Renta</option>
+            </select>
+          </div>
+          <div class="form-field">
+            <label for="pf-stock">Stock</label>
+            <input id="pf-stock" name="stock" type="number" min="0" step="1" />
+          </div>
+        </form>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" id="pm-cancel">Cancelar</button>
+        <button class="btn btn-primary" id="pm-save">Guardar</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="admin.js"></script>
+</body>
+</html>

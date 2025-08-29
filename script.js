@@ -83,6 +83,53 @@ function abrirMiniModal(modal) {
     modal.setAttribute('aria-hidden', 'false');
 }
 
+// Modal de PIN (segunda verificación)
+function showPinModal() {
+    return new Promise((resolve, reject) => {
+        const modal = document.getElementById('pin-modal');
+        const btnSubmit = document.getElementById('pin-submit');
+        const btnCancel = document.getElementById('pin-cancel');
+        const input = document.getElementById('pin-input');
+        const err = document.getElementById('pin-error');
+        if (!modal || !btnSubmit || !btnCancel || !input) {
+            // Si no existe modal, resolver para no bloquear el flujo
+            resolve(true);
+            return;
+        }
+        err.textContent = '';
+        modal.classList.add('show');
+        modal.setAttribute('aria-hidden', 'false');
+        modal.removeAttribute('inert');
+        setTimeout(() => { try { input.focus(); } catch(_){} }, 0);
+
+        const onCancel = () => { cleanup(); reject(new Error('cancelado')); };
+        const onKey = (e) => { if (e.key === 'Escape') { e.preventDefault(); onCancel(); } };
+        const onSubmit = async () => {
+            const pin = (input.value || '').trim();
+            if (!pin) { err.textContent = 'PIN requerido'; return; }
+            const configured = (localStorage.getItem('override_pin') || '').trim();
+            if (configured && pin !== configured) {
+                err.textContent = 'PIN incorrecto';
+                return;
+            }
+            cleanup();
+            resolve(true);
+        };
+        function cleanup() {
+            modal.classList.remove('show');
+            modal.setAttribute('aria-hidden', 'true');
+            modal.setAttribute('inert', '');
+            try { inputUser.value = ''; inputPass.value = ''; } catch(_){}
+            btnSubmit.removeEventListener('click', onSubmit);
+            btnCancel.removeEventListener('click', onCancel);
+            document.removeEventListener('keydown', onKey);
+        }
+        btnSubmit.addEventListener('click', onSubmit);
+        btnCancel.addEventListener('click', onCancel);
+        document.addEventListener('keydown', onKey);
+    });
+}
+
 // Crear dataset por tipo de operacion ('entrada'|'salida')
 function datosPorTipoOperacion(baseData, tipoOp) {
     const filtrados = (baseData.items || []).filter(it => it.operacion === tipoOp);
@@ -128,6 +175,166 @@ function confirmarImpresionModal() {
 
 // Helpers de autenticación
 const getToken = () => localStorage.getItem('token') || '';
+
+// Helpers de usuario/rol
+function getUserInfo() {
+    try { return JSON.parse(localStorage.getItem('userInfo') || 'null'); } catch(_) { return null; }
+}
+function getCurrentUserRole() {
+    const u = getUserInfo();
+    return (u && u.rol) || '';
+}
+
+// Override de movimientos (autorización temporal)
+let __overrideToken = '';
+let __overrideExpAt = 0; // timestamp ms
+
+// Autodetección de base del API para entornos dev/NAS
+let __apiBaseDetecting = null;
+async function detectApiBase() {
+    // Respetar si ya está definida externamente
+    if (window.__API_BASE_URL && typeof window.__API_BASE_URL === 'string') return window.__API_BASE_URL;
+    if (__apiBaseDetecting) return __apiBaseDetecting;
+    __apiBaseDetecting = (async () => {
+        const candidates = [];
+        try {
+            if (window.location && /^https?:/i.test(window.location.origin)) candidates.push(window.location.origin);
+        } catch(_) {}
+        candidates.push('http://localhost:3000');
+        for (const base of candidates) {
+            try {
+                const resp = await fetch(base + '/api/auth/override-movimiento', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ username: '__ping__', password: '__ping__' })
+                });
+                // Considerar válido cualquier estado que no sea 404 (ruta inexistente)
+                if (resp && resp.status !== 404) {
+                    window.__API_BASE_URL = base;
+                    return base;
+                }
+            } catch(_) { /* probar siguiente */ }
+        }
+        // Fallback final
+        const fb = 'http://localhost:3000';
+        window.__API_BASE_URL = fb;
+        return fb;
+    })();
+    return __apiBaseDetecting;
+}
+
+function isOverrideValid() {
+    if (!__overrideToken) return false;
+    if (!__overrideExpAt) return false;
+    return Date.now() < __overrideExpAt - 5_000; // colchón 5s
+}
+
+function showOverrideModal() {
+    return new Promise((resolve, reject) => {
+        const modal = document.getElementById('override-modal');
+        const btnSubmit = document.getElementById('override-submit');
+        const btnCancel = document.getElementById('override-cancel');
+        const inputUser = document.getElementById('override-username');
+        const inputPass = document.getElementById('override-password');
+        const err = document.getElementById('override-error');
+        if (!modal || !btnSubmit || !btnCancel || !inputUser || !inputPass) {
+            reject(new Error('No se encontró el modal de autorización'));
+            return;
+        }
+        // Endurecer contra autocompletado: limpiar y bloquear autofill
+        try {
+            inputUser.value = '';
+            inputPass.value = '';
+            inputUser.setAttribute('autocomplete', 'off');
+            inputPass.setAttribute('autocomplete', 'new-password');
+            // Patrón anti-autofill: readonly hasta focus explícito del usuario
+            inputUser.readOnly = true;
+            inputPass.readOnly = true;
+            const unlock = (el)=>{
+                // pequeño delay permite evitar sugerencias de autofill
+                setTimeout(() => { el.readOnly = false; }, 50);
+            };
+            const onIUFocus = ()=> unlock(inputUser);
+            const onIPFocus = ()=> unlock(inputPass);
+            inputUser.addEventListener('focus', onIUFocus, { once: true });
+            inputPass.addEventListener('focus', onIPFocus, { once: true });
+        } catch(_) { /* noop */ }
+        err.textContent = '';
+        modal.classList.add('show');
+        modal.setAttribute('aria-hidden', 'false');
+        modal.removeAttribute('inert');
+        setTimeout(() => { try { inputUser.focus(); } catch(_){} }, 0);
+
+        const onCancel = () => { cleanup(); reject(new Error('cancelado')); };
+        const onKey = (e) => { if (e.key === 'Escape') { e.preventDefault(); onCancel(); } };
+        const onSubmit = async () => {
+            const username = inputUser.value.trim();
+            const password = inputPass.value;
+            if (!username || !password) {
+                err.textContent = 'Usuario y contraseña requeridos';
+                return;
+            }
+            btnSubmit.disabled = true;
+            try {
+                const otk = await requestOverrideToken(username, password);
+                cleanup();
+                resolve(otk);
+            } catch (e) {
+                err.textContent = e?.message || 'Autorización rechazada';
+            } finally {
+                btnSubmit.disabled = false;
+            }
+        };
+        function cleanup() {
+            modal.classList.remove('show');
+            modal.setAttribute('aria-hidden', 'true');
+            modal.setAttribute('inert', '');
+            btnSubmit.removeEventListener('click', onSubmit);
+            btnCancel.removeEventListener('click', onCancel);
+            document.removeEventListener('keydown', onKey);
+        }
+        btnSubmit.addEventListener('click', onSubmit);
+        btnCancel.addEventListener('click', onCancel);
+        document.addEventListener('keydown', onKey);
+    });
+}
+
+async function requestOverrideToken(username, password) {
+    // Asegurar base del API (autodetección si es necesario)
+    const base = (window.__API_BASE_URL && typeof window.__API_BASE_URL === 'string')
+        ? window.__API_BASE_URL
+        : await detectApiBase();
+    const resp = await fetch(base + '/api/auth/override-movimiento', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username, password })
+    });
+    if (!resp.ok) {
+        const data = await resp.json().catch(()=>({}));
+        throw new Error(data?.mensaje || `HTTP ${resp.status}`);
+    }
+    const data = await resp.json();
+    const token = data?.override_token || '';
+    if (!token) throw new Error('Token no recibido');
+    __overrideToken = token;
+    // Estimar expiración: el backend lo pone a 5m, guardamos ahora+4m50s
+    __overrideExpAt = Date.now() + 4.83 * 60 * 1000;
+    return token;
+}
+
+async function ensureOverrideToken(force = false) {
+    if (!force && isOverrideValid()) return __overrideToken;
+    // 1) Credenciales de override
+    const otk = await showOverrideModal();
+    // 2) Si hay PIN configurado, solicitarlo
+    try {
+        const configured = (localStorage.getItem('override_pin') || '').trim();
+        if (configured) {
+            await showPinModal();
+        }
+    } catch (_) { /* no-op */ }
+    return otk;
+}
 const getAuthHeaders = (extra = {}) => {
     const token = getToken();
     return token ? { ...extra, Authorization: `Bearer ${token}` } : extra;
@@ -442,9 +649,10 @@ document.addEventListener('DOMContentLoaded', () => {
     // Bind de pista de scroll (si ya existe el contenedor)
     try { bindTableScrollHint(); updateTableScrollHint(); } catch(_){}
 
-    // Cargar alertas al iniciar y cada 60s si el usuario está en inventario
+    // Cargar alertas solo si el rol lo permite (admin/supervisor)
     try {
-        if (btnAlerts) {
+        const rol = (typeof getCurrentUserRole === 'function') ? getCurrentUserRole() : null;
+        if (btnAlerts && rol && rol !== 'operario') {
             loadAlertsStock().then(updateAlertsBadge).catch(()=>{});
             // Actualización periódica
             setInterval(() => {
@@ -505,28 +713,16 @@ function cerrarModalAlertas() {
     alertsModal.setAttribute('aria-hidden', 'true');
 }
 
-// ===== Acciones de Administración (CRUD) - Placeholders =====
+// ===== Acciones de Administración (CRUD) - Navegación a admin.html =====
 (function initAdminActions(){
   try {
     const btnAccess = document.getElementById('btn-admin-access');
     const btnUsers = document.getElementById('btn-admin-users');
     const btnProducts = document.getElementById('btn-admin-products');
-    const status = document.getElementById('mensaje_estado');
-
-    const showWIP = (section)=>{
-      const msg = `Administración › ${section} (en construcción)`;
-      if (status) {
-        status.textContent = msg;
-        status.classList.remove('error');
-      } else {
-        console.log(msg);
-        alert(msg);
-      }
-    };
-
-    btnAccess?.addEventListener('click', ()=> showWIP('Accesos'));
-    btnUsers?.addEventListener('click', ()=> showWIP('Usuarios'));
-    btnProducts?.addEventListener('click', ()=> showWIP('Productos'));
+    const go = (hash)=>{ window.location.href = `admin.html${hash ? '#' + hash : ''}`; };
+    btnAccess?.addEventListener('click', ()=> go('access'));
+    btnUsers?.addEventListener('click', ()=> go('users'));
+    btnProducts?.addEventListener('click', ()=> go('products'));
   } catch(e) {
     console.warn('No se pudo inicializar acciones de Administración', e);
   }
@@ -1153,6 +1349,29 @@ function marcarError(el, msg) {
     try { el.style.borderColor = '#e02424'; el.setAttribute('title', msg || 'Campo requerido'); } catch(_) {}
 }
 
+// Validar campos obligatorios del comprobante (modal de movimiento)
+function validarCamposComprobante() {
+    const ids = ['mov-destino', 'mov-motivo', 'mov-conductor', 'mov-placas', 'mov-fecha'];
+    let firstInvalid = null;
+    ids.forEach(id => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        const raw = (el.value ?? '').toString();
+        const val = el.type === 'datetime-local' ? raw : raw.trim();
+        if (!val) {
+            try { el.classList.add('input-error'); } catch(_){}
+            if (!firstInvalid) firstInvalid = el;
+        } else {
+            try { el.classList.remove('input-error'); } catch(_){}
+        }
+    });
+    if (firstInvalid) {
+        try { firstInvalid.focus(); } catch(_){}
+        return false;
+    }
+    return true;
+}
+
 function validarFilasMulti() {
     const filas = Array.from(document.querySelectorAll('#materiales-lista .material-fila'));
     let ok = true;
@@ -1371,14 +1590,46 @@ function cerrarModalMovimientos() {
 movCancelBtn?.addEventListener('click', cerrarModalMovimientos);
 
 movConfirmBtn?.addEventListener('click', async () => {
-    if (!MOV_CTX || !Array.isArray(MOV_CTX.items) || MOV_CTX.items.length === 0) { cerrarModalMovimientos(); return; }
-    movConfirmBtn.disabled = true;
+    console.debug('[MovConfirm] Click iniciado. MOV_CTX =', MOV_CTX);
+    if (!MOV_CTX || !Array.isArray(MOV_CTX.items) || MOV_CTX.items.length === 0) {
+        console.warn('[MovConfirm] Contexto vacío, se cierra el modal.');
+        cerrarModalMovimientos();
+        return;
+    }
+    // 0) Solicitar autorización previa (override) SIEMPRE, antes de validar, para visualizar el flujo
     try {
-        // 1) Enviar movimientos al backend en grupos transaccionales
-        const resultResumen = await registrarMovimientosTransaccional(MOV_CTX.items);
+        const rolActual = getCurrentUserRole();
+        console.debug('[MovConfirm] Rol actual =', rolActual);
+        console.debug('[MovConfirm] Solicitando autorización override (forzado)…');
+        await ensureOverrideToken(true);
+        console.debug('[MovConfirm] Autorización override concedida');
+    } catch (authErr) {
+        mensajeEstado.textContent = authErr?.message || 'Autorización necesaria para continuar';
+        console.warn('[MovConfirm] Autorización override rechazada/cancelada', authErr);
+        return; // abortar flujo
+    }
 
-        // 2) Confirmar si desea imprimir
+    // 1) Validar datos obligatorios del comprobante DESPUÉS de autorizar, para permitir ver la modal de override
+    if (!validarCamposComprobante()) {
+        console.warn('[MovConfirm] Validación de campos del comprobante falló');
+        try { (document.getElementById('mov-modal-title')||{}).textContent = (document.getElementById('mov-modal-title')?.textContent || 'Registrar movimiento'); } catch(_){ }
+        try { if (mensajeEstado) mensajeEstado.textContent = 'Completa los campos obligatorios del comprobante.'; } catch(_){ }
+        return;
+    }
+
+    // 2) Deshabilitar botón y continuar con el proceso
+    movConfirmBtn.disabled = true;
+    movConfirmBtn.setAttribute('aria-busy', 'true');
+    movConfirmBtn.textContent = 'Procesando…';
+    try {
+        // 3) Enviar movimientos al backend en grupos transaccionales
+        console.debug('[MovConfirm] Enviando movimientos transaccional. Items =', MOV_CTX.items);
+        const resultResumen = await registrarMovimientosTransaccional(MOV_CTX.items);
+        console.debug('[MovConfirm] Resumen de registro =', resultResumen);
+
+        // 4) Confirmar si desea imprimir
         const deseaImprimir = await confirmarImpresionModal();
+        console.debug('[MovConfirm] ¿Desea imprimir? =>', deseaImprimir);
         if (deseaImprimir) {
             // Abrir placeholders inmediatamente (gesto del usuario) para evitar bloqueos en iOS/Android
             const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent || '');
@@ -1456,13 +1707,17 @@ movConfirmBtn?.addEventListener('click', async () => {
     } catch(_) {
         // ya se informó mediante mensajes arriba cuando corresponde
     } finally {
+        console.debug('[MovConfirm] Finalizando flujo. Cerrando modal y re-habilitando botón.');
         cerrarModalMovimientos();
         movConfirmBtn.disabled = false;
+        movConfirmBtn.removeAttribute('aria-busy');
+        try { movConfirmBtn.textContent = 'Confirmar'; } catch(_){}
     }
 });
 
 // Enviar movimientos agrupados al endpoint transaccional /api/movimientos/registrar
 async function registrarMovimientosTransaccional(items) {
+    // ...
     if (!Array.isArray(items) || items.length === 0) return '';
     // Agrupar por (tipo_inventario, tipo_movimiento)
     const grupos = new Map(); // key: `${tipo}|${op}` => items
@@ -1488,9 +1743,15 @@ async function registrarMovimientosTransaccional(items) {
         const [tipo_inventario, tipo_movimiento] = key.split('|');
         const payload = construirPayloadMovimiento(folio, tipo_inventario, tipo_movimiento, destinoVal, motivoVal, conductorVal, placasVal, lista);
         try {
+            // Preparar headers con override si aplica
+            const extraHeaders = { 'Content-Type': 'application/json' };
+            const rolActual = getCurrentUserRole();
+            if (rolActual === 'operario' && isOverrideValid()) {
+                extraHeaders['X-Override-Token'] = __overrideToken;
+            }
             const resp = await fetch('/api/movimientos/registrar', {
                 method: 'POST',
-                headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+                headers: getAuthHeaders(extraHeaders),
                 body: JSON.stringify(payload)
             });
             if (resp.ok) {
@@ -2603,6 +2864,30 @@ function mostrarInfoUsuario(user) {
         logoutBtn.addEventListener('click', cerrarSesion);
         logoutBtn.__bound_logout = true;
     }
+
+    // Ocultar acciones de administración a operarios
+    try {
+        const rol = (user && user.rol) || '';
+        const isOperario = rol === 'operario';
+        const btnAccess = document.getElementById('btn-admin-access');
+        const btnUsers = document.getElementById('btn-admin-users');
+        const btnProducts = document.getElementById('btn-admin-products');
+        const dashLink = document.querySelector('a[href="dashboard.html"]');
+        const alertsBtn = document.getElementById('btnAlerts') || (typeof btnAlerts !== 'undefined' ? btnAlerts : null);
+        if (isOperario) {
+            if (btnAccess) btnAccess.style.display = 'none';
+            if (btnUsers) btnUsers.style.display = 'none';
+            if (btnProducts) btnProducts.style.display = 'none';
+            if (dashLink) dashLink.style.display = 'none';
+            if (alertsBtn) alertsBtn.style.display = 'none';
+        } else {
+            if (btnAccess) btnAccess.style.display = '';
+            if (btnUsers) btnUsers.style.display = '';
+            if (btnProducts) btnProducts.style.display = '';
+            if (dashLink) dashLink.style.display = '';
+            if (alertsBtn) alertsBtn.style.display = '';
+        }
+    } catch(_) {}
 }
 
 // Función para cerrar sesión
